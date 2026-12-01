@@ -2,8 +2,12 @@
 /**
  * `npm run provenance`: who wrote each change to what the suite checks (Governed Loop, ADR-015).
  *
- * A commit that changes a GOVERNED path (a test lane, `pages/`, a feature file, a step
- * definition, a requirement) declares who wrote it, in a commit trailer:
+ * A commit that changes a GOVERNED path declares who wrote it, in a commit trailer. Governed are
+ * what the suite checks (a test lane, `pages/`, a feature file, a step definition, a
+ * requirement) and, since 2026-12-01 (decision D9), the code that governs it: the gate scripts,
+ * fixtures and utils, the agent briefs and instruction files, the CI workflows and templates,
+ * the lint, Playwright and Stryker configs, the unit tests of all of these, and the eval cases.
+ * Otherwise a weakened reviewer or gate could approve its own downgrade.
  *
  *   Provenance: human
  *   Provenance: agent=playwright-test-healer; input=provenance/heal-….json; tool=@playwright/test@1.65.0
@@ -37,7 +41,27 @@ const { TEST_FILE } = require('./governed-skip-check.js');
 const { checkHeal } = require('./heal-check.js');
 
 // What the suite checks: the test lanes, the Page Objects, the specifications, the requirements.
-const GOVERNED = new RegExp(`${TEST_FILE.source}|^pages/|^features/|^requirements/(?!README\\.md$)`);
+const SUITE = `${TEST_FILE.source}|^pages/|^features/|^requirements/(?!README\\.md$)`;
+// The code that governs it (D9): what decides whether a weaker suite gets through.
+const GOVERNANCE = [
+  '^scripts/',
+  '^fixtures/',
+  '^utils/',
+  '^unit/',
+  '^evals/(?!results/|SCORECARD\\.md$)',
+  '^ci/',
+  '^\\.claude/(agents|skills)/',
+  '^\\.claude/CLAUDE\\.md$',
+  '^\\.github/(agents|workflows)/',
+  '^\\.github/copilot-instructions\\.md$',
+  '^AGENTS\\.md$',
+  '^(playwright|stryker)\\.config\\.(ts|mjs)$',
+  '^eslint\\.config\\.mjs$',
+].join('|');
+const GOVERNED = new RegExp(`${SUITE}|${GOVERNANCE}`);
+// Dependabot cannot write a trailer. Its commit is accepted only when its identity says so and,
+// in governed files, it changes nothing but `uses:` version lines (an action bump).
+const DEPENDABOT = /^49699333\+dependabot\[bot\]@users\.noreply\.github\.com$/;
 // The records a heal carries: the triage it acted on.
 const RECORD = /^provenance\/[^/]+\.json$/;
 const HEALER = /healer/;
@@ -62,6 +86,20 @@ function parseProvenance(message) {
   return { kind: 'agent', agent: fields.agent, input: fields.input, tool: fields.tool, raw: value };
 }
 
+/** A Dependabot action bump, declared by its identity: { kind: 'agent', agent: 'dependabot', … } or null. */
+function dependabotBump(c, governed) {
+  if (!DEPENDABOT.test(String(c.authorEmail || ''))) return null;
+  const changed = [];
+  let file = null;
+  for (const line of String(c.diff).split('\n')) {
+    const m = line.match(/^\+\+\+ b\/(.+)$/);
+    if (m) file = m[1];
+    else if (/^[+-](?![+-])/.test(line) && governed.includes(file)) changed.push(line);
+  }
+  const bumpOnly = changed.length > 0 && changed.every((l) => /^[+-]\s*(-\s+)?uses:\s*\S+@\S+/.test(l));
+  return bumpOnly ? { kind: 'agent', agent: 'dependabot', input: 'action version bump', tool: 'dependabot' } : null;
+}
+
 const reviewedBy = (message) => /^Reviewed-By:\s*\S/im.test(String(message));
 
 /**
@@ -69,13 +107,13 @@ const reviewedBy = (message) => /^Reviewed-By:\s*\S/im.test(String(message));
  * commit: { sha, subject, message, files: string[], diff: string, records: { [path]: string } }
  * Returns { problems: [{ sha, subject, rule, detail }], rows, summary }.
  */
-function assess(commits, { approvers = [], reviewAgent = '' } = {}) {
+function assess(commits, { approvers = [], reviewAgent } = {}) {
   const problems = [];
   const rows = [];
   for (const c of commits) {
     const governed = c.files.filter(isGoverned);
     if (!governed.length) continue;
-    const p = parseProvenance(c.message);
+    const p = parseProvenance(c.message) || dependabotBump(c, governed);
     const problem = (rule, detail) => problems.push({ sha: c.sha, subject: c.subject, rule, detail });
     if (!p) {
       problem('unknown', `changes ${governed.length} governed file(s) and declares no Provenance: trailer`);
@@ -124,7 +162,9 @@ function assess(commits, { approvers = [], reviewAgent = '' } = {}) {
     agentReviewed: agentRows.length
       ? Math.round((100 * agentRows.filter((r) => r.reviewed).length) / agentRows.length)
       : 0,
-    reviewedByAgent: pct(rows.filter((r) => r.agentReview).length),
+    // null when this run was not told whether the agent reviewed (the CI step that runs before
+    // the review is posted): the Code review workflow records it, so do not report a false 0%.
+    reviewedByAgent: reviewAgent === undefined ? null : pct(rows.filter((r) => r.agentReview).length),
   };
   return { problems, rows, summary };
 }
@@ -137,11 +177,14 @@ const reviewCell = (r) =>
 
 function render({ problems, rows, summary }) {
   let md = '# Provenance\n\n';
-  if (!rows.length) return md + 'No commit in this change touches a test, Page Object, feature or requirement.\n';
+  if (!rows.length) return md + 'No commit in this change touches what the suite checks or the code that governs it.\n';
   md += `**${summary.governed} commit(s) change what the suite checks.** `;
   md += `Agent-authored: **${summary.agentAuthored}%** (unknown counts as agent). `;
   md += `Reviewed by a person: **${summary.reviewed}%** (of the agent-authored: ${summary.agentReviewed}%). `;
-  md += `Reviewed by the code-review agent: **${summary.reviewedByAgent}%**.\n\n`;
+  md +=
+    summary.reviewedByAgent === null
+      ? "The code-review agent's review is recorded by the Code review workflow.\n\n"
+      : `Reviewed by the code-review agent: **${summary.reviewedByAgent}%**.\n\n`;
   md += '| Commit | Written by | Reviewed | Governed files |\n|---|---|---|---|\n';
   for (const r of rows) {
     md += `| \`${r.sha.slice(0, 7)}\` ${cell(r.subject)} | ${cell(r.author)} | ${reviewCell(r)} | ${r.files} |\n`;
@@ -155,7 +198,7 @@ function render({ problems, rows, summary }) {
   return md;
 }
 
-module.exports = { parseProvenance, assess, render, isGoverned, GOVERNED, RECORD };
+module.exports = { parseProvenance, assess, render, isGoverned, dependabotBump, GOVERNED, RECORD };
 
 // Stryker disable all: git and file I/O, exercised by the CI step; the decisions above are unit-tested.
 const ROOT = path.join(__dirname, '..');
@@ -165,6 +208,7 @@ function commitsInRange(base) {
   const shas = git('rev-list', '--no-merges', '--reverse', `${base}..HEAD`).split('\n').filter(Boolean);
   return shas.map((sha) => {
     const message = git('show', '-s', '--format=%B', sha);
+    const authorEmail = git('show', '-s', '--format=%ae', sha).trim();
     const files = git('diff-tree', '--no-commit-id', '--name-only', '-r', '--root', sha).split('\n').filter(Boolean);
     const records = {};
     for (const f of files.filter((f) => RECORD.test(f))) {
@@ -174,7 +218,15 @@ function commitsInRange(base) {
         /* deleted in this commit */
       }
     }
-    return { sha, subject: message.split('\n')[0], message, files, diff: git('show', '--format=', sha), records };
+    return {
+      sha,
+      subject: message.split('\n')[0],
+      message,
+      authorEmail,
+      files,
+      diff: git('show', '--format=', sha),
+      records,
+    };
   });
 }
 
@@ -197,7 +249,7 @@ function main() {
   if (process.argv[2] === 'record') return record();
   const base = process.env.PROVENANCE_BASE || 'origin/main';
   const approvers = (process.env.PROVENANCE_APPROVERS || '').split(',').filter(Boolean);
-  const reviewAgent = process.env.PROVENANCE_REVIEW_AGENT || '';
+  const reviewAgent = process.env.PROVENANCE_REVIEW_AGENT; // unset: not known in this run
   const result = assess(commitsInRange(base), { approvers, reviewAgent });
   const md = render(result);
   fs.writeFileSync(path.join(ROOT, 'provenance.md'), md);

@@ -45,8 +45,12 @@ Read before you judge. A finding you have not checked against the file is not a 
 2. **The healer's authority (ADR-014).** A commit declaring `agent=playwright-test-healer` may
    change locators in `pages/` (and the failing spec) only, and must carry its triage record
    (`provenance/*.json`). Anything else in that commit is blocking.
-3. **Provenance (ADR-015).** A commit that changes a test, Page Object, feature or requirement
-   declares `Provenance: human` or `Provenance: agent=…; input=…; tool=…`. The provenance
+3. **Provenance (ADR-015).** A commit that changes a test, Page Object, feature or requirement,
+   or the code that governs them, declares it. That code is the gate scripts, fixtures, utils,
+   unit tests, eval cases, agent briefs (this one included), instruction files, CI, and the
+   lint, Playwright and Stryker configs (D9). A change that weakens a gate, the lint rules or
+   this brief is a weaker suite (item 1), whoever declares it. The declaration is `Provenance: human` or
+   `Provenance: agent=…; input=…; tool=…`. The provenance
    output in the context shows what failed. An agent must never write `Provenance: human`,
    `Reviewed-By:`, `governed-skip:` or `governed-change:`. If a commit's other trailers (for
    example `Co-Authored-By:` an AI) show an agent wrote it, those are blocking.

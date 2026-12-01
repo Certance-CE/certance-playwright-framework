@@ -88,17 +88,43 @@ describe('provenance — what is governed', () => {
     }
   });
 
-  it('not dependencies, docs, config, scripts, or the requirements README', () => {
+  it('and the code that governs them (D9): gates, fixtures, briefs, workflows, the configs that enforce', () => {
+    for (const f of [
+      'scripts/triage.js',
+      'fixtures/network.fixture.ts',
+      'utils/contract.ts',
+      'unit/x.unit.test.ts',
+      'evals/healer/cases/a/case.json',
+      'ci/gitlab-ci.yml',
+      '.claude/agents/lens-code-reviewer.md',
+      '.claude/skills/certance-lens/SKILL.md',
+      '.claude/CLAUDE.md',
+      '.github/agents/x.agent.md',
+      '.github/workflows/code-review.yml',
+      '.github/copilot-instructions.md',
+      'AGENTS.md',
+      'playwright.config.ts',
+      'stryker.config.mjs',
+      'eslint.config.mjs',
+    ]) {
+      expect(isGoverned(f)).toBe(true);
+    }
+  });
+
+  it('not dependencies, docs, guides, the target layer, generated eval results, or the requirements README', () => {
     for (const f of [
       'package.json',
       'package-lock.json',
       'README.md',
       'docs/x.md',
-      'playwright.config.ts',
-      'scripts/triage.js',
+      'skills/core/mocking.md',
+      'app.config.ts',
+      'evals/SCORECARD.md',
+      'evals/results/healer-claude.json',
       'requirements/README.md',
       'src/pages/x.ts',
-      'unit/x.unit.test.ts',
+      '.gitignore',
+      'x/AGENTS.md',
     ]) {
       expect(isGoverned(f)).toBe(false);
     }
@@ -117,14 +143,20 @@ describe('provenance — fail closed', () => {
       },
     ]);
     expect(r.rows[0]).toMatchObject({ author: 'unknown', byAgent: true, reviewed: false, files: 1 });
-    expect(r.summary).toEqual({ governed: 1, agentAuthored: 100, reviewed: 0, agentReviewed: 0, reviewedByAgent: 0 });
+    expect(r.summary).toEqual({
+      governed: 1,
+      agentAuthored: 100,
+      reviewed: 0,
+      agentReviewed: 0,
+      reviewedByAgent: null,
+    });
   });
 
   it('a commit that touches nothing governed is not asked', () => {
     const r = assess([commit({ files: ['package.json', 'docs/x.md'] })]);
     expect(r.problems).toEqual([]);
     expect(r.rows).toEqual([]);
-    expect(r.summary).toEqual({ governed: 0, agentAuthored: 0, reviewed: 0, agentReviewed: 0, reviewedByAgent: 0 });
+    expect(r.summary).toEqual({ governed: 0, agentAuthored: 0, reviewed: 0, agentReviewed: 0, reviewedByAgent: null });
   });
 
   it('a person declaring human passes, and is not agent-authored', () => {
@@ -229,7 +261,13 @@ describe('provenance — review', () => {
       commit({ message: 'x\n\nProvenance: agent=gen; input=i; tool=t' }),
       commit({ files: ['docs/a.md'] }),
     ]);
-    expect(r.summary).toEqual({ governed: 3, agentAuthored: 67, reviewed: 67, agentReviewed: 50, reviewedByAgent: 0 });
+    expect(r.summary).toEqual({
+      governed: 3,
+      agentAuthored: 67,
+      reviewed: 67,
+      agentReviewed: 50,
+      reviewedByAgent: null,
+    });
   });
 });
 
@@ -259,13 +297,48 @@ describe('provenance — the code-review agent (ADR-017)', () => {
     );
     expect(agentOnly).toContain('| human | an agent (lens-code-reviewer) | 1 |\n');
     expect(agentOnly).toContain('Reviewed by a person: **0%**');
+    // A run not told whether the agent reviewed says where that is recorded, never a false 0%.
+    const unknown = render(assess([commit({ message: 'x\n\nProvenance: human' })]));
+    expect(unknown).toContain("The code-review agent's review is recorded by the Code review workflow.");
+    expect(unknown).not.toContain('Reviewed by the code-review agent');
+    expect(assess([commit()], { reviewAgent: '' }).summary.reviewedByAgent).toBe(0);
+  });
+});
+
+describe('provenance — Dependabot, which cannot write a trailer', () => {
+  const BOT = '49699333+dependabot[bot]@users.noreply.github.com';
+  const bump = [
+    '--- a/.github/workflows/playwright.yml',
+    '+++ b/.github/workflows/playwright.yml',
+    '@@ -90 +90 @@',
+    '-        uses: SonarSource/sonarqube-scan-action@v8.4.1',
+    '+        uses: SonarSource/sonarqube-scan-action@v8.5.1',
+  ].join('\n');
+  const files = ['.github/workflows/playwright.yml', 'package.json'];
+
+  it('an action version bump from its identity passes, and counts as agent-written', () => {
+    const r = assess([commit({ message: 'chore(deps): bump', authorEmail: BOT, files, diff: bump })]);
+    expect(r.problems).toEqual([]);
+    expect(r.rows[0]).toMatchObject({ author: 'dependabot', byAgent: true });
+  });
+
+  it('anything else in a governed file, or the same bump from another identity, fails closed', () => {
+    const more = `${bump}\n-        if: always()\n+        if: false`;
+    expect(rules(assess([commit({ authorEmail: BOT, files, diff: more })]))).toEqual(['unknown']);
+    expect(rules(assess([commit({ authorEmail: 'someone@example.com', files, diff: bump })]))).toEqual(['unknown']);
+    expect(rules(assess([commit({ authorEmail: BOT, files, diff: '' })]))).toEqual(['unknown']);
+  });
+
+  it('a change outside the governed files does not count as one of its lines', () => {
+    const lock = `${bump}\n--- a/package.json\n+++ b/package.json\n-  "x": "1"\n+  "x": "2"`;
+    expect(assess([commit({ authorEmail: BOT, files, diff: lock })]).problems).toEqual([]);
   });
 });
 
 describe('provenance — the report', () => {
   it('says so when nothing governed changed', () => {
     expect(render(assess([]))).toBe(
-      '# Provenance\n\nNo commit in this change touches a test, Page Object, feature or requirement.\n',
+      '# Provenance\n\nNo commit in this change touches what the suite checks or the code that governs it.\n',
     );
   });
 

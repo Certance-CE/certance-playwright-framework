@@ -73,6 +73,7 @@ jobs:
           AUTHOR="$(gh pr view "$PR" --json author --jq .author.login)"
           # A person's approval counts as a person's review, as in playwright.yml's step.
           export PROVENANCE_APPROVERS="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq "[.[] | select(.state == \"APPROVED\" and .user.login != \"$AUTHOR\") | .user.login] | unique | join(\",\")" || true)"
+          export PROVENANCE_REVIEW_AGENT=""
           if [ -f code-review.md ] && head -1 code-review.md | grep -q "sha=$HEAD"; then
             export PROVENANCE_REVIEW_AGENT=lens-code-reviewer
           fi
