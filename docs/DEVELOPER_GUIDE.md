@@ -345,69 +345,26 @@ test('todo stuff', async ({ page }) => {
 
 ---
 
-## 5. Tools and Automation
+## 5. Tools and automation (what actually runs)
 
-### ESLint Rules for Clean Code
-
-```json
-{
-  "rules": {
-    "@typescript-eslint/naming-convention": [
-      "error",
-      {
-        "selector": "class",
-        "format": ["PascalCase"],
-        "suffix": ["Page", "Modal", "Component", "Factory", "Command"]
-      },
-      {
-        "selector": "method",
-        "format": ["camelCase"],
-        "leadingUnderscore": "forbid"
-      }
-    ],
-    "max-lines-per-function": ["error", 20],
-    "complexity": ["error", 10],
-    "max-depth": ["error", 3],
-    "prefer-const": "error",
-    "no-magic-numbers": ["error", { "ignore": [0, 1] }]
-  }
-}
-```
-
-### TypeScript Strict Configuration
-
-```json
-{
-  "compilerOptions": {
-    "strict": true,
-    "noImplicitAny": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedIndexedAccess": true
-  }
-}
-```
-
-### Pre-commit Hooks
-
-```bash
-#!/bin/sh
-# Enforce coding standards before commit
-npm run lint:fix
-npm run typecheck
-npm run test:unit
-```
+- **ESLint** (`eslint.config.mjs`) enforces nine of the twelve golden rules as errors, plus
+  `eslint-plugin-playwright`'s recommended set. Which rule enforces what is listed in
+  [GOLDEN_RULES.md](./GOLDEN_RULES.md). The lint rules are themselves unit-tested
+  (`unit/golden-rules.unit.test.ts`).
+- **TypeScript** runs in strict mode (`tsconfig.json`); `npm run typecheck` is the CI gate.
+- **Git hooks** live in `.githooks/` and are switched on by `npm install` (the `prepare`
+  script sets `core.hooksPath`):
+  - `pre-commit` runs `lint-staged`: `eslint --fix` and `prettier --write` on staged files;
+  - `pre-push` refuses a direct push, force-push or delete of `main`: work goes through pull
+    requests.
+- **Before a pull request,** run what CI runs: `npm run lint`, `npm run typecheck`,
+  `npm run check:docs`, `npm run test:unit` and `npm test`. CI adds mutation testing, the
+  integrity gate (`gate:skips`), provenance and the shuffled-order runs (`AGENTS.md` lists
+  them).
 
 ---
 
 ## 6. Resources and References
-
-### Essential Reading
-
-- **Clean Code** by Robert C. Martin — fundamental principles
-- **Design Patterns** by Gang of Four — architectural patterns
-- **Refactoring** by Martin Fowler — improving existing code
-- **Test Driven Development** by Kent Beck — TDD practices
 
 ### Framework Documentation
 

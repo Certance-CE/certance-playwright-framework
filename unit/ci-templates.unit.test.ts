@@ -52,6 +52,11 @@ describe('CI templates mirror the GitHub workflow', () => {
         expect(text).toMatch(/fetchDepth: 0|GIT_DEPTH: '0'/);
       });
 
+      it("publishes the suite's JUnit results to the platform's own test tab", () => {
+        expect(read('playwright.config.ts')).toContain("['junit', { outputFile: 'test-results/junit.xml' }]");
+        expect(text).toMatch(/testResultsFiles: test-results\/junit\.xml|junit: test-results\/junit\.xml/);
+      });
+
       it('keeps the quality report as an artifact even when the suite fails', () => {
         expect(text).toContain('allure-report/index.html');
         expect(text).toMatch(/condition: always\(\)|when: always/);

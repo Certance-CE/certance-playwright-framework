@@ -54,7 +54,7 @@ git clone https://github.com/Certance-CE/certance-playwright-framework.git
 cd certance-playwright-framework
 npm install
 npm run setup     # fetches a browser and a small open-source app
-npm test          # 44 tests, about a minute, no credentials
+npm test          # 73 tests, under a minute, no credentials
 ```
 
 Node 22 or newer (`.nvmrc` pins what `nvm` picks). No accounts, no API keys, nothing to sign up for. Skip the setup step and the suite tells you what to run rather than failing a dozen scenarios.
@@ -137,7 +137,7 @@ Architecture overview: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md). Decisio
 The fastest way to judge a framework is to read what it declines to claim.
 
 - **Not a test generator.** Agent briefs are included and `AGENTS.md` gives assistants the rules, but nothing here writes your tests for you or heals them at runtime.
-- **Not a coverage percentage.** "24 of 24" means 24 requirements written down here, not the whole application. A requirement never catalogued cannot show up as a gap, and the docs say so.
+- **Not a coverage percentage.** "35 of 39" means 39 requirements written down here, not the whole application. A requirement never catalogued cannot show up as a gap, and the docs say so.
 - **Not on npm, and not a CLI.** You use the template or fork it, and you own the result.
 - **Not your domain.** The reference application is a project-and-task tool with real auth, a REST API and real authorization rules, but it is not your product, and no demo is.
 

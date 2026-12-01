@@ -7,18 +7,18 @@ Certance Playwright framework.
 
 ## Key conceptual shifts
 
-| Cypress concept               | Playwright equivalent                                         |
-| ----------------------------- | ------------------------------------------------------------- |
-| `cy.get('.selector')`         | `page.getByRole()` / `page.getByTestId()`                     |
-| `cy.contains('text')`         | `page.getByText()` / `page.getByRole(role, { name: 'text' })` |
-| `cy.intercept()`              | `page.route()`                                                |
-| `cy.fixture()`                | `test-data/` JSON files + `utils/test-data.ts`                |
-| `Cypress.env()`               | `process.env.*`, read in `playwright.config.ts`               |
-| `beforeEach` hooks            | Playwright fixtures                                           |
-| `cy.session()`                | `storageState` in `playwright.config.ts`                      |
-| `cypress.config.ts`           | `playwright.config.ts`                                        |
-| `cypress/support/commands.ts` | Page Object methods in `pages/`                               |
-| `.should('be.visible')`       | `await expect(locator).toBeVisible()`                         |
+| Cypress concept               | Playwright equivalent                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| `cy.get('.selector')`         | `page.getByRole()` / `page.getByTestId()`                                           |
+| `cy.contains('text')`         | `page.getByText()` / `page.getByRole(role, { name: 'text' })`                       |
+| `cy.intercept()`              | `mock()` / `degrade()` from the `network` fixture (lint rejects raw `page.route()`) |
+| `cy.fixture()`                | `test-data/` JSON files + `utils/test-data.ts`                                      |
+| `Cypress.env()`               | `process.env.*`, read in `playwright.config.ts`                                     |
+| `beforeEach` hooks            | Playwright fixtures                                                                 |
+| `cy.session()`                | `storageState` in `playwright.config.ts`                                            |
+| `cypress.config.ts`           | `playwright.config.ts`                                                              |
+| `cypress/support/commands.ts` | Page Object methods in `pages/`                                                     |
+| `.should('be.visible')`       | `await expect(locator).toBeVisible()`                                               |
 
 ---
 
@@ -52,7 +52,8 @@ cy.wait('@getTasks');
 // Playwright
 import tasks from '../test-data/api-responses/tasks.json';
 
-await page.route('**/api/tasks', (route) => route.fulfill({ status: 200, json: tasks }));
+// `mock` comes from the network fixture: test('…', async ({ page, mock }) => { … })
+await mock('**/api/tasks', (route) => route.fulfill({ status: 200, json: tasks }));
 // No explicit wait needed — Playwright's auto-waiting handles network
 ```
 

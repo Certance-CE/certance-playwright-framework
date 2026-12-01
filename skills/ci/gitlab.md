@@ -32,6 +32,13 @@ one). It runs on merge requests and on the default branch, in the `node:24` imag
 environment variables, and one you do not define is simply absent: nothing in the template
 needs editing. Mark them **protected** if only protected branches should sign in.
 
+## Test results in the merge request
+
+Already wired. `playwright.config.ts` writes `test-results/junit.xml`, and the suite job
+declares it as `artifacts: reports: junit`. GitLab shows the results in the merge request's
+test summary and the pipeline's Tests tab. The quality report remains the place a customer
+reads.
+
 ## Behind a corporate proxy
 
 Self-hosted runners inside a corporate network: see `docs/CORPORATE_NETWORK.md`. Set the proxy

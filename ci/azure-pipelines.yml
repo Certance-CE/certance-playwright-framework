@@ -122,6 +122,14 @@ stages:
               TEST_USER_PASSWORD: $(TEST_USER_PASSWORD)
               TEST_USER_TOTP_SECRET: $(TEST_USER_TOTP_SECRET)
               STORAGE_STATE_BASE64: $(STORAGE_STATE_BASE64)
+          - task: PublishTestResults@2
+            displayName: Publish test results (the Tests tab)
+            condition: always()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: test-results/junit.xml
+              testRunTitle: Certance Lens suite
+              failTaskOnMissingResultsFile: false
           - script: npm run ctrf:summary
             displayName: Test summary
             condition: always()

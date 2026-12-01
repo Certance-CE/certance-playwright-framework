@@ -283,22 +283,34 @@ committed to the repo.
 
 ## 9. CI strategy
 
-Two GitHub Actions workflows, both running on `ubuntu-latest` with **no secrets**:
+Two GitHub Actions workflows on `ubuntu-latest`. Neither needs a secret to pass; Sonar runs only
+when a `SONAR_TOKEN` exists.
 
-1. **`playwright.yml`** (on push / PR to `main`) — three parallel jobs:
-   - **Lint + typecheck** — `npm run lint` and `npm run typecheck` (no browser).
-   - **Unit + mutation** — `npm run test:unit` and `npm run test:mutation` over the
-     framework's own logic; uploads the mutation report as an artefact.
-   - **BDD (self-hosted app + TodoMVC)** — installs Chromium, fetches and starts the
-     demo application, runs the signed-out and signed-in UI lanes, the API lane and
-     the TodoMVC portability lane, then publishes the test summary and the requirement
-     traceability matrix; uploads the Playwright report.
-2. **`security.yml`** (on push / PR + weekly schedule) — CodeQL analysis and
+1. **`playwright.yml`** (on push / PR to `main`), four jobs in parallel:
+   - **Lint + typecheck** (Node 22 and 24): `lint`, `typecheck`, `check:docs`, and
+     `agents:sync`, the drift check on Playwright's own agents.
+   - **Unit + mutation + Sonar:** the integrity gate (`gate:skips`), provenance
+     (`npm run provenance`), the unit tests, mutation testing (70% break threshold), and
+     Sonar when configured.
+   - **Order independence:** the suite shuffled under three fixed seeds (101, 202, 303).
+     A failure names the seed that reproduces it.
+   - **BDD (self-hosted app + TodoMVC):** installs Chromium and starts the reference
+     application. Runs the signed-out and signed-in UI lanes, the API lane and the TodoMVC
+     portability lane. Then publishes:
+     - the test summary;
+     - the performance budgets;
+     - the failure triage;
+     - the requirement traceability matrix;
+     - the agent eval self-test;
+     - the quality report.
+2. **`security.yml`** (on push / PR, plus a weekly schedule): CodeQL analysis and
    dependency review.
 
-Browser version consistency comes from `npx playwright install --with-deps`; there
-is no dedicated Docker image, no scheduled nightly suite, and no auto-heal
-workflow.
+`failOnFlakyTests` is on in CI, so a test that passes only on retry fails the build. Browser
+version consistency comes from `npx playwright install --with-deps chromium`. There is no
+dedicated Docker image, no scheduled nightly suite, and no auto-heal workflow. Azure DevOps and
+GitLab templates live in `ci/`. They are held to the same npm scripts by a drift test but have
+not yet run on those platforms.
 
 ---
 
@@ -310,7 +322,8 @@ Allure is the primary reporter. `allure-playwright` (configured in
 with results by business area and feature, every failure's trace and screenshot, the
 requirement matrix and performance table as global attachments, and the trend across
 runs. CI uploads it as the `quality-report` artifact. The built-in HTML/`list`/JSON
-reporters and a CTRF summary (the GitHub Actions run summary) remain for engineers. Tag taxonomy (`@epic` / `@feature` / `@severity`) is defined
+reporters and a CTRF summary (the GitHub Actions run summary) remain for engineers. A JUnit
+file (`test-results/junit.xml`) feeds the native test tabs of Azure DevOps and GitLab. Tag taxonomy (`@epic` / `@feature` / `@severity`) is defined
 in `skills/reporting/allure.md`. Sharded runs use the `blob` reporter so shard
 outputs can be recombined with `npx playwright merge-reports`.
 

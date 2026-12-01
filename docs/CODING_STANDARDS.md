@@ -374,7 +374,7 @@ class ChromiumLocatorStrategy implements LocatorStrategy {
 
 class SafariLocatorStrategy implements LocatorStrategy {
   findSubmitButton(page: Page): Locator {
-    return page.locator('[data-test="submit"], input[type="submit"]');
+    return page.getByTestId('submit'); // a test id the developers added, never a CSS selector
   }
 }
 

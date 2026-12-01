@@ -39,15 +39,10 @@ test account exists. An application with no sign-in needs neither the group nor 
 
 ## Test results in the Tests tab
 
-Playwright's built-in JUnit reporter is enough; no extra package. Add it for Azure only:
-
-```typescript
-// playwright.config.ts → reporter
-...(process.env.TF_BUILD ? [['junit', { outputFile: 'test-results/junit.xml' }] as const] : []),
-```
-
-and publish it after the suite with `PublishTestResults@2` (`testResultsFiles:
-test-results/junit.xml`, `condition: always()`). The quality report remains the place a
+Already wired. `playwright.config.ts` always writes Playwright's built-in JUnit report to
+`test-results/junit.xml`, and the template publishes it after the suite with
+`PublishTestResults@2` (`condition: always()`, so a failing run still shows its failures).
+The quality report remains the place a
 customer reads; the Tests tab is for the engineers on Azure.
 
 ## Behind a corporate proxy

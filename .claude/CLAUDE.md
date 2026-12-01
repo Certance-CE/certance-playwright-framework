@@ -1,9 +1,12 @@
 # Certance Lens — Claude Code project conventions
 
-Read [AGENTS.md](../AGENTS.md) first. It is the single instruction file for AI agents
-in this repo: the four lanes, the enforced rules, the constraints of the application
-under test, and what to run before opening a pull request. This file adds only what is
-specific to Claude Code and its subagents.
+@../AGENTS.md
+
+`AGENTS.md` (imported above, so Claude Code always loads it) is the single instruction file
+for AI agents in this repo: the four lanes, the enforced rules, the constraints of the
+application under test, and what to run before opening a pull request. This file adds only
+what is specific to Claude Code and its subagents. The knowledge base in `skills/` is exposed
+as Agent Skills in `.claude/skills/` (thin entry points; the content stays in `skills/`).
 
 ## The subagents
 

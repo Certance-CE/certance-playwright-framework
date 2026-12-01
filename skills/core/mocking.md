@@ -60,33 +60,41 @@ Proven by `framework-tests/network.spec.ts` (503 · latency · connection failur
 
 ---
 
-## 1. Basic route interception (`page.route()`)
+## The rule: specs and steps never call `page.route()`
+
+Lint rule 6 rejects `page.route()`, `page.unroute()` and `page.routeFromHAR()` in specs and step
+definitions. Every stub goes through the `network` fixture's `mock()` or `degrade()`, which
+removes its routes on teardown. Only code inside `fixtures/` may call `page.route()` itself.
+
+---
+
+## 1. Stub an endpoint: `mock()`
 
 ```typescript
-// Intercept a specific URL pattern and return a stub response
-await page.route('**/api/tasks', async (route) => {
-  await route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify([
-      { id: '1', title: 'Task 1', status: 'todo' },
-      { id: '2', title: 'Task 2', status: 'in-progress' },
-    ]),
-  });
+test('lists the stubbed tasks', async ({ page, mock }) => {
+  await mock('**/api/tasks', (route) =>
+    route.fulfill({
+      json: [
+        { id: '1', title: 'Task 1', status: 'todo' },
+        { id: '2', title: 'Task 2', status: 'in-progress' },
+      ],
+    }),
+  );
+  await page.goto('/app/list');
+  await expect(page.getByRole('listitem')).toHaveCount(2);
 });
 ```
 
 ---
 
-## 2. Modifying real responses
+## 2. Modify a real response
 
-Intercept, call the real endpoint, then modify the response:
+`mock()` hands over Playwright's `Route`, so the real response can be fetched and changed:
 
 ```typescript
-await page.route('**/api/tasks', async (route) => {
+await mock('**/api/tasks', async (route) => {
   const response = await route.fetch();
   const json = await response.json();
-  // Inject an extra task without modifying the real backend
   json.push({ id: 'extra', title: 'Injected Task', status: 'todo' });
   await route.fulfill({ response, json });
 });
@@ -94,53 +102,48 @@ await page.route('**/api/tasks', async (route) => {
 
 ---
 
-## 3. Simulating errors
+## 3. Simulate errors, latency and outages: `degrade()`
+
+Use `degrade()` rather than a hand-written route with a timer:
 
 ```typescript
-// 500 Internal Server Error
-await page.route('**/api/tasks', (route) => route.fulfill({ status: 500, body: 'Internal Server Error' }));
-
-// Network failure (connection refused)
-await page.route('**/api/tasks', (route) => route.abort());
-
-// Slow response (test loading states)
-await page.route('**/api/tasks', async (route) => {
-  await new Promise((r) => setTimeout(r, 3000));
-  await route.fulfill({ status: 200, json: [] });
-});
+await degrade('**/api/tasks', { status: 500 }); // server error
+await degrade('**/api/tasks', { abort: 'connectionrefused' }); // network failure
+await degrade('**/api/tasks', { delay: 3000 }); // slow response, to test loading states
 ```
 
 ---
 
 ## 4. Third-party services that must always be mocked
 
-The following categories of external services must **always** be mocked —
-never call real endpoints in automated tests:
+`mockThirdParties` (on by default) already aborts known analytics, telemetry, session-replay
+and ads hosts (`THIRD_PARTY_HOSTS` in `fixtures/network.fixture.ts`). Add a host there, not in
+a spec. For services a test needs to answer rather than abort:
 
-| Service type       | Examples                     | Mock strategy                          |
-| ------------------ | ---------------------------- | -------------------------------------- |
-| Payment gateways   | Stripe, Braintree            | `page.route('**/api/stripe/**')`       |
-| Identity providers | Auth0, Okta, Google SSO      | Skip redirect; inject storageState     |
-| Analytics          | Amplitude, Mixpanel, Segment | `page.route('**/api.segment.io/**')`   |
-| Email / SMS        | SendGrid, Twilio             | Mock outbound; intercept status calls  |
-| Push notifications | FCM, APNS                    | Grant permission; don't send real push |
-| CRMs               | Salesforce, HubSpot          | Mock API responses with static JSON    |
+| Service type       | Examples                     | Strategy                                                         |
+| ------------------ | ---------------------------- | ---------------------------------------------------------------- |
+| Payment gateways   | Stripe, Braintree            | `mock('**/api/stripe/**', …)` with a static reply                |
+| Identity providers | Auth0, Okta, Google SSO      | Skip the redirect; inject `storageState` (`skills/core/auth.md`) |
+| Analytics          | Amplitude, Mixpanel, Segment | Covered by `mockThirdParties`                                    |
+| Email / SMS        | SendGrid, Twilio             | `mock()` the outbound call; assert on the request                |
+| Push notifications | FCM, APNS                    | Grant permission; never send a real push                         |
+| CRMs               | Salesforce, HubSpot          | `mock()` with static JSON                                        |
 
 ---
 
-## 5. Using static JSON stubs
+## 5. Static JSON stubs
 
-Store static API responses in `test-data/api-responses/`:
+Keep static responses in `test-data/api-responses/`:
 
 ```typescript
 import tasks from '../test-data/api-responses/tasks.json';
 
-await page.route('**/api/tasks', (route) => route.fulfill({ status: 200, json: tasks }));
+await mock('**/api/tasks', (route) => route.fulfill({ json: tasks }));
 ```
 
 ---
 
-## 6. Asserting that an API call was made
+## 6. Assert that an API call was made
 
 ```typescript
 const [request] = await Promise.all([
@@ -153,24 +156,25 @@ expect(request.postDataJSON()).toMatchObject({ title: 'My Task' });
 
 ---
 
-## 7. Setting up mocks in a fixture
+## 7. A mock many scenarios share: a fixture
 
-For mocks that apply to many scenarios, define them in a fixture:
+When many scenarios need the same stub, put it in a fixture under `fixtures/` (the only place
+`page.route()` is allowed), built on `mock`:
 
 ```typescript
-// fixtures/index.ts
-export const test = base.extend<{ withMockedSearch: void }>({
-  withMockedSearch: async ({ page }, use) => {
-    await page.route('**/api/search**', (route) => route.fulfill({ status: 200, json: { results: [] } }));
+// fixtures/search.fixture.ts
+export const test = networkTest.extend<{ withEmptySearch: void }>({
+  withEmptySearch: async ({ mock }, use) => {
+    await mock('**/api/search**', (route) => route.fulfill({ json: { results: [] } }));
     await use();
   },
 });
 ```
 
-Usage in step definitions:
+Then a step asks for it by name:
 
 ```typescript
-Given('the search API returns empty results', async ({ withMockedSearch }) => {
-  // fixture already sets up the route
+Given('the search API returns empty results', async ({ withEmptySearch }) => {
+  // the fixture has set up the stub
 });
 ```
