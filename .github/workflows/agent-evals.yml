@@ -27,6 +27,9 @@ on:
       - 'scripts/heal-check.js'
       - 'scripts/triage.js'
       - 'package-lock.json'
+      - '.github/workflows/agent-evals.yml'
+      - '.claude/settings.json'
+      - 'scripts/heal-hook.js'
   # A pull request that changes how the healer behaves is measured before it merges. The score is
   # reported, not gated (a model's run varies); the job fails only when the agent did not run.
   pull_request:
