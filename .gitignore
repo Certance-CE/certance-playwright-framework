@@ -45,3 +45,7 @@ stryker.log
 /allure-history/
 /triage.md
 /provenance.md
+
+# Code review agent (ADR-017): its context and the review it wrote (generated)
+/.review/
+/code-review.md

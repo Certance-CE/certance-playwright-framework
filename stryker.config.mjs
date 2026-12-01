@@ -24,6 +24,7 @@ export default {
     'scripts/heal-check.js',
     'scripts/provenance.js',
     'scripts/eval-healer.js',
+    'scripts/review-pr.js',
   ],
   reporters: ['html', 'clear-text', 'progress'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },

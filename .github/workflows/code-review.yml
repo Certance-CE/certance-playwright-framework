@@ -1,0 +1,79 @@
+name: Code review
+
+# The code review of record (ADR-017). The lens-code-reviewer agent reviews every pull request:
+# read-only, in a fresh context, after the deterministic gates. Its verdict is posted as a review
+# by the Actions bot (never under a person's name), and this check fails when it requests changes.
+# A person still decides whether to merge.
+#
+# Needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or
+# ANTHROPIC_API_KEY. Until one exists the job says so and passes, so the repository stays green.
+# Dependabot and fork pull requests get no secrets, so they are not reviewed here.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to review
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: code-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Code review (lens-code-reviewer)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.actor != 'dependabot[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      GH_TOKEN: ${{ github.token }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: No reviewer credentials yet
+        if: env.CLAUDE_CODE_OAUTH_TOKEN == '' && env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "::notice title=Code review not run::Add a CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY repository secret to switch on the agent review (ADR-017)."
+          echo "Code review not run: no reviewer credentials. See ADR-017." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != '' || env.ANTHROPIC_API_KEY != ''
+        with:
+          fetch-depth: 0
+          ref: refs/pull/${{ env.PR }}/head
+      - uses: actions/setup-node@v7
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != '' || env.ANTHROPIC_API_KEY != ''
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != '' || env.ANTHROPIC_API_KEY != ''
+        run: |
+          npm ci
+          npm install -g @anthropic-ai/claude-code@2.1.278
+      - name: Review the pull request
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != '' || env.ANTHROPIC_API_KEY != ''
+        run: npm run review:pr -- "$PR" --post
+      - name: Record the review in provenance
+        if: always() && (env.CLAUDE_CODE_OAUTH_TOKEN != '' || env.ANTHROPIC_API_KEY != '')
+        run: |
+          BASE="$(gh pr view "$PR" --json baseRefOid --jq .baseRefOid)"
+          HEAD="$(gh pr view "$PR" --json headRefOid --jq .headRefOid)"
+          AUTHOR="$(gh pr view "$PR" --json author --jq .author.login)"
+          # A person's approval counts as a person's review, as in playwright.yml's step.
+          export PROVENANCE_APPROVERS="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq "[.[] | select(.state == \"APPROVED\" and .user.login != \"$AUTHOR\") | .user.login] | unique | join(\",\")" || true)"
+          if [ -f code-review.md ] && head -1 code-review.md | grep -q "sha=$HEAD"; then
+            export PROVENANCE_REVIEW_AGENT=lens-code-reviewer
+          fi
+          PROVENANCE_BASE="$BASE" npm run provenance || true

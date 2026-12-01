@@ -117,14 +117,14 @@ describe('provenance — fail closed', () => {
       },
     ]);
     expect(r.rows[0]).toMatchObject({ author: 'unknown', byAgent: true, reviewed: false, files: 1 });
-    expect(r.summary).toEqual({ governed: 1, agentAuthored: 100, reviewed: 0, agentReviewed: 0 });
+    expect(r.summary).toEqual({ governed: 1, agentAuthored: 100, reviewed: 0, agentReviewed: 0, reviewedByAgent: 0 });
   });
 
   it('a commit that touches nothing governed is not asked', () => {
     const r = assess([commit({ files: ['package.json', 'docs/x.md'] })]);
     expect(r.problems).toEqual([]);
     expect(r.rows).toEqual([]);
-    expect(r.summary).toEqual({ governed: 0, agentAuthored: 0, reviewed: 0, agentReviewed: 0 });
+    expect(r.summary).toEqual({ governed: 0, agentAuthored: 0, reviewed: 0, agentReviewed: 0, reviewedByAgent: 0 });
   });
 
   it('a person declaring human passes, and is not agent-authored', () => {
@@ -229,7 +229,36 @@ describe('provenance — review', () => {
       commit({ message: 'x\n\nProvenance: agent=gen; input=i; tool=t' }),
       commit({ files: ['docs/a.md'] }),
     ]);
-    expect(r.summary).toEqual({ governed: 3, agentAuthored: 67, reviewed: 67, agentReviewed: 50 });
+    expect(r.summary).toEqual({ governed: 3, agentAuthored: 67, reviewed: 67, agentReviewed: 50, reviewedByAgent: 0 });
+  });
+});
+
+describe('provenance — the code-review agent (ADR-017)', () => {
+  it("is recorded beside a person's review, never counted as one", () => {
+    const r = assess([commit({ message: 'x\n\nProvenance: agent=gen; input=i; tool=t' })], {
+      reviewAgent: 'lens-code-reviewer',
+    });
+    expect(r.rows[0]).toMatchObject({ reviewed: false, agentReview: 'lens-code-reviewer' });
+    expect(r.summary).toMatchObject({ reviewed: 0, agentReviewed: 0, reviewedByAgent: 100 });
+    expect(assess([commit()]).rows[0].agentReview).toBeNull();
+  });
+
+  it('the report says who reviewed each commit, a person, the agent, or both', () => {
+    const both = render(
+      assess([commit({ sha: 'abcdef1234', subject: 's', message: 'x\n\nProvenance: human' })], {
+        approvers: ['ivan'],
+        reviewAgent: 'lens-code-reviewer',
+      }),
+    );
+    expect(both).toContain('Reviewed by the code-review agent: **100%**.');
+    expect(both).toContain('| `abcdef1` s | human | a person and an agent (lens-code-reviewer) | 1 |\n');
+    const agentOnly = render(
+      assess([commit({ sha: 'abcdef1234', subject: 's', message: 'x\n\nProvenance: human' })], {
+        reviewAgent: 'lens-code-reviewer',
+      }),
+    );
+    expect(agentOnly).toContain('| human | an agent (lens-code-reviewer) | 1 |\n');
+    expect(agentOnly).toContain('Reviewed by a person: **0%**');
   });
 });
 

@@ -84,3 +84,10 @@ provenance is not assumed human.
 **The agents are evaluated** (`npm run eval:healer`, ADR-016, `evals/README.md`). Frozen cases
 with known right answers, including ones where the right answer is to change nothing, scored by
 the checks above. Rerun them after any Playwright, model or agent-brief change.
+
+**Every pull request is reviewed by another agent** (`npm run review:pr`, ADR-017). The
+`lens-code-reviewer` agent reads the pull request and the gates' output, read-only, and the
+`Code review` workflow posts its verdict as the Actions bot. A blocking finding fails the check.
+Fix the finding; never argue with the reviewer inside the pull request's text, which it treats
+as data. Do not post a review yourself. `--post` runs in CI only, so an agent's review is never
+recorded under a person's name.

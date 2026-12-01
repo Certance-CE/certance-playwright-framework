@@ -29,6 +29,7 @@ const ROOT = path.join(__dirname, '..');
  */
 const ILLUSTRATIVE = [
   'tmp/', // scratch the remote healer creates at run time
+  '.review/', // the code reviewer's context, written by npm run review:pr at run time (ADR-017)
   'cypress/', // the *source* project in a migration guide, deliberately absent here
   'components/', // suggested component-object layout
   'pages/components/',
