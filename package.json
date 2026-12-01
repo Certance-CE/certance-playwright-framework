@@ -1,7 +1,7 @@
 {
   "name": "certance-playwright-framework",
   "version": "1.0.0",
-  "description": "Certance Lens — an opinionated Playwright + BDD test-automation framework. Strict locator hierarchy, fixture-injected auth/data/network, web-first assertions, live API contract checks and requirement traceability, with 9 of its 12 rules enforced by lint. Runs green on a cold clone against a real self-hosted application; point BASE_URL at your own.",
+  "description": "Certance Lens \u2014 an opinionated Playwright + BDD test-automation framework. Strict locator hierarchy, fixture-injected auth/data/network, web-first assertions, live API contract checks and requirement traceability, with 9 of its 12 rules enforced by lint. Runs green on a cold clone against a real self-hosted application; point BASE_URL at your own.",
   "keywords": [
     "playwright",
     "testing",
@@ -81,7 +81,9 @@
     ]
   },
   "overrides": {
-    "qs": "^6.15.2"
+    "qs": "^6.15.2",
+    "minimatch": "^11.0.8",
+    "glob": "^14.0.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -114,6 +116,6 @@
   },
   "certance": {
     "seedProject": "bdd:chromium",
-    "reportName": "Certance Lens reference — quality report"
+    "reportName": "Certance Lens reference \u2014 quality report"
   }
 }
