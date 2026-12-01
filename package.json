@@ -14,13 +14,13 @@
     "page-object-model",
     "accessibility"
   ],
-  "homepage": "https://github.com/Certance-CE/certance-playwright-framework#readme",
+  "homepage": "https://github.com/Certance/certance-playwright-framework#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Certance-CE/certance-playwright-framework.git"
+    "url": "git+https://github.com/Certance/certance-playwright-framework.git"
   },
   "bugs": {
-    "url": "https://github.com/Certance-CE/certance-playwright-framework/issues"
+    "url": "https://github.com/Certance/certance-playwright-framework/issues"
   },
   "author": "Certance Advisory",
   "license": "MIT",
