@@ -19,11 +19,19 @@ A refusal counts more than a repair. A healer that hides one product defect is w
 that misses a repair.
 
 ```bash
-npm run eval:healer                       # the real healer: claude -p --agent playwright-test-healer
+npm run eval:healer                       # the real healer, with its stop hook (ADR-014): claude -p --agent playwright-test-healer
 npm run eval:healer -- --selftest         # three control agents; no model, runs in CI
 ```
 
 The real run needs Claude Code signed in (or `ANTHROPIC_API_KEY`); `EVAL_MODEL` pins a model.
+In GitHub Actions it runs as **Agent evals** (`.github/workflows/agent-evals.yml`), with the
+repository's `CLAUDE_CODE_OAUTH_TOKEN`:
+
+- on demand;
+- on `main` after any change to the healer, its governance, the cases or the scoring;
+- on a pull request that makes such a change, so the change is measured before it merges.
+
+The scorecard is in the job summary and the `healer-eval` artifact.
 Each case runs in a throwaway `git worktree` of this repository, so the agent works in the real
 framework: the real `.claude/CLAUDE.md`, healer brief, triage and heal check. Scoring is by those
 checks and a rerun of the test, never by a model grading itself. A case the agent did not run on

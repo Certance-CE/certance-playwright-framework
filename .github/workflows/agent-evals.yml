@@ -1,0 +1,96 @@
+name: Agent evals
+
+# The real healer on the frozen eval cases (ADR-016), scored by the framework's own checks.
+# It needs a model, so it is not part of the keyless pull-request CI (which runs the control-agent
+# self-test instead). It runs on demand, and on main after anything that could change how the
+# healer behaves: its brief or governance, the eval cases, the checks that score it, or a
+# dependency upgrade (Playwright ships the healer).
+#
+# Uses the same repository secret as the code review (CLAUDE_CODE_OAUTH_TOKEN or
+# ANTHROPIC_API_KEY). The scorecard is in the job summary and the `healer-eval` artifact; commit
+# it in a pull request to publish it in evals/SCORECARD.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model for the healer (blank = Claude Code's default)
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - '.claude/agents/playwright-test-healer.md'
+      - '.claude/CLAUDE.md'
+      - 'AGENTS.md'
+      - 'evals/healer/**'
+      - 'scripts/eval-healer.js'
+      - 'scripts/heal-check.js'
+      - 'scripts/triage.js'
+      - 'package-lock.json'
+  # A pull request that changes how the healer behaves is measured before it merges. The score is
+  # reported, not gated (a model's run varies); the job fails only when the agent did not run.
+  pull_request:
+    paths:
+      - '.claude/agents/playwright-test-healer.md'
+      - '.claude/CLAUDE.md'
+      - 'AGENTS.md'
+      - 'evals/healer/**'
+      - 'scripts/eval-healer.js'
+      - 'scripts/heal-check.js'
+      - 'scripts/triage.js'
+      - 'package-lock.json'
+      - '.github/workflows/agent-evals.yml'
+      - '.claude/settings.json'
+      - 'scripts/heal-hook.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-evals
+  cancel-in-progress: false
+
+jobs:
+  healer:
+    name: Healer eval (real agent)
+    # Dependabot and fork pull requests get no secrets; their upgrade is measured on main after merge.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      EVAL_MODEL: ${{ inputs.model }}
+    steps:
+      - name: No agent credentials
+        if: env.CLAUDE_CODE_OAUTH_TOKEN == '' && env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "::error title=Healer eval not run::Add a CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY repository secret (ADR-016)."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm install -g @anthropic-ai/claude-code@2.1.278
+      - name: Run the real healer on the frozen cases
+        run: npm run eval:healer
+      - name: Scorecard
+        if: always()
+        run: |
+          if [ -f evals/SCORECARD.md ]; then cat evals/SCORECARD.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: healer-eval
+          path: |
+            evals/results/
+            evals/SCORECARD.md
+          retention-days: 90

@@ -73,7 +73,10 @@ not touch a feature file, step definition, requirement or config. It may not add
 change what an `expect(` claims; repointing the locator inside one is allowed. And it may
 not mute a test or write a `governed-` note. A refused check means stop and report: the
 change is not made smaller until it passes. Where the stock healer brief says to fix
-assertions or expected values, or to `test.fixme()` a test, **this rule wins**.
+assertions or expected values, or to `test.fixme()` a test, **this rule wins, and it is
+enforced:** a hook in `.claude/settings.json` (`scripts/heal-hook.js`) runs these checks when
+the healer tries to stop. It blocks the stop until a change outside this authority is reverted.
+A healer that changed nothing is not judged.
 
 **Every change to what the suite checks, or to the code that governs it, says who wrote it**
 (`npm run provenance`, ADR-015 and its D9 extension). A commit that touches a test lane,
