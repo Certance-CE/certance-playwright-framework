@@ -101,7 +101,7 @@ generated, reviewed, or modified in a Certance Lens project.
 
 6. **Mock external dependencies** — all third-party APIs (payment
    gateways, identity providers, analytics) must be mocked at the
-   network layer using `page.route()`. Never call real external
+   network layer, never with a raw `page.route()` in a spec. Never call real external
    endpoints in automated tests. Use the **`network` fixture**
    (`fixtures/network.fixture.ts`): `mockThirdParties` blocks
    analytics/telemetry by default; `mock(url, handler)` fakes your
@@ -193,21 +193,23 @@ npx playwright init-agents
 
 Regenerate whenever Playwright is updated.
 
-### Planner agent
+### The spec-driven pipeline this repo runs
 
-**Input:** `seed.spec.ts` + live staging environment  
-**Output:** `plans/*.md` — human-readable test plan  
-**When to run:** At project start, or when new feature areas need coverage  
-**Review step:** Show the markdown plan to the team or stakeholders before
-running the Generator. Validate scope, prioritise flows, confirm edge cases.
+```
+requirements/*.md  →  @req:-tagged Gherkin (features/)  →  step definitions + Page Objects
+→  run  →  graded coverage matrix (npm run coverage:requirements)
+```
 
-### Generator agent
+| Stage                      | Agent                       | Input                                  | Output                                                                                                                    |
+| -------------------------- | --------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 0. Source to requirements  | `source-to-requirements`    | A documentation URL or Confluence page | `requirements/<AREA>.md`, with priorities and where each came from                                                        |
+| 1. Requirements to Gherkin | `requirements-to-bdd`       | `requirements/<AREA>.md`               | `features/<area>.feature`, one scenario per acceptance criterion, tagged `@req:`                                          |
+| 2. Gherkin to code         | `playwright-test-generator` | The feature file and the live app      | Step definitions in `features/step-definitions/` and Page Objects in `pages/`, each locator verified against the live DOM |
+| 3. Explore (optional)      | `playwright-test-planner`   | The live app                           | A Markdown plan of flows worth covering, which becomes requirements in stage 0 or 1                                       |
 
-**Input:** `plans/*.md` + `SKILL.md` knowledge base  
-**Output:** `tests/*.spec.ts` — runnable Playwright test files  
-**When to run:** After the plan has been reviewed and approved  
-**What the brief instructs:** verify selectors against the live DOM as it
-writes, and choose a stable locator over a brittle one.
+A person reviews the output of every stage before the next one runs. The UI specs are
+generated: `npm run bdd:gen` writes them to `.features-gen/`, which is never edited.
+`certance-starter` picks the right first stage for a new engagement.
 
 ### Healer agent
 
@@ -229,54 +231,35 @@ Do not deviate without documenting the reason in `docs/decisions/`.
 
 ```
 project-root/
-├── .github/
-│   ├── copilot-instructions.md   # Agent conventions for this repo
-│   └── workflows/
-│       └── playwright.yml        # CI pipeline (smoke + nightly regression)
+├── AGENTS.md                     # The single instruction file for AI agents
 ├── .claude/
-│   └── CLAUDE.md                 # Claude Code conventions for this repo
-├── playwright.config.ts          # Single source of truth for config
-├── .env.example                  # Committed env template — no secrets
-├── pages/                        # Page Object classes
-│   ├── BasePage.ts               # Shared helpers — UPDATE assertAppLoaded()
-│   ├── [FeatureName]Page.ts      # One class per page / major view
-│   ├── [FeatureName]Modal.ts     # One class per modal dialog
-│   └── components/               # Reusable UI widget objects
-├── fixtures/
-│   └── index.ts                  # All Page Object fixtures — extend here
-├── tests/
-│   ├── seed.spec.ts              # Auth bootstrap — UPDATE post-login assertion
-│   └── [feature].spec.ts         # Direct specs (infrastructure, API, perf)
+│   ├── CLAUDE.md                 # Claude Code specifics; imports AGENTS.md
+│   └── agents/                   # Playwright's own agents (pristine) + Lens agents
+├── .github/
+│   ├── agents/                   # Copilot agent briefs
+│   └── workflows/                # CI (playwright.yml, security.yml)
+├── ci/                           # Azure DevOps and GitLab templates
+├── app.config.ts                 # The target layer: the application under test
+├── playwright.config.ts          # The core config (projects, reporters, CI rules)
+├── .env.example                  # Committed env template, no secrets
+├── requirements/                 # <AREA>.md: requirements with priorities
 ├── features/
-│   ├── [feature].feature         # Gherkin scenarios (business-readable)
-│   └── step-definitions/
-│       ├── common.steps.ts       # Shared steps (auth, navigation)
-│       └── [feature].steps.ts   # Feature-specific steps
-├── plans/                        # Planner agent output — review with the team
-├── test-data/
-│   ├── .auth/                    # Saved storageState — gitignored
-│   └── README.md                 # Documents pre-seeded records
-├── utils/
-│   ├── env.ts                    # Type-safe env var access
-│   └── test-data.ts              # Synthetic data factory
-├── skills/                       # AI agent knowledge base
-│   ├── SKILL.md                  # This file — root entry point
-│   ├── core/                     # locators, auth, fixtures, mocking, test-data
-│   ├── ci/                       # GitHub Actions, Azure DevOps, Docker
-│   ├── pom/                      # Page Object patterns + component objects
-│   ├── migration/                # From Selenium / Cypress
-│   └── reporting/                # Allure reporting and tag taxonomy
-└── docs/
-    ├── ARCHITECTURE.md           # Full framework architecture reference
-    ├── CODING_STANDARDS.md       # Clean Code / SOLID / patterns reference
-    ├── DEVELOPER_GUIDE.md        # Day-to-day contributor guide
-    └── decisions/                # Architecture decision records
-        ├── ADR-TEMPLATE.md
-        ├── ADR-001-playwright-bdd.md
-        ├── ADR-002-page-object-model.md
-        ├── ADR-003-app-agnostic-design.md
-        ├── ADR-004-clean-code-solid-principles.md
-        └── ADR-005-design-patterns-test-automation.md
+│   ├── <area>.feature            # Gherkin, tagged @req:
+│   └── step-definitions/         # Steps; UI actions only through Page Objects
+├── .features-gen/                # Generated specs, never edited
+├── pages/                        # Page Object classes (BasePage + one per page)
+├── fixtures/                     # The composed fixture chain (pages, data, network, ...)
+├── tests/
+│   ├── auth.setup.ts             # Signs in once, saves storageState
+│   └── api/                      # API lane: *.api.spec.ts
+├── framework-tests/              # Offline tests of the framework's own helpers
+├── specs/                        # Spec lane (README explains)
+├── utils/                        # App-agnostic helpers (contract, performance, visual, ...)
+├── scripts/                      # init, gates, triage, heal-check, provenance, evals
+├── evals/                        # Frozen agent eval cases and the scorecard
+├── unit/                         # Unit tests of scripts and utils (vitest, Stryker)
+├── skills/                       # This knowledge base
+└── docs/                         # ARCHITECTURE, GOLDEN_RULES, decisions/ (ADRs)
 ```
 
 ---
@@ -376,14 +359,13 @@ See `features/` for live examples and `features/step-definitions/` for step patt
 
 ---
 
-## Auth seed — only when the app under test requires login
+## Sign-in — set up once, reused by every signed-in test
 
-The runnable reference in this repo targets the public
-[TodoMVC demo](https://demo.playwright.dev/todomvc) — no login, no
-`storageState`, no secrets. For an application that **does** require
-authentication, add a seed spec that logs in once, saves `storageState`, and
-reuse it across the suite. It must pass reliably — a flaky seed breaks the
-whole run. See `core/auth.md` for the pattern.
+`tests/auth.setup.ts` signs in once and saves `storageState`. Every signed-in project depends
+on it, so no test logs in by itself (golden rule 3). `npm run init` writes the sign-in for a
+new application, including one-time codes (`--totp`) and SSO redirects (`--sso`). For a
+sign-in it cannot automate (push approval, hardware key, CAPTCHA), `npm run auth:capture`
+saves a session by hand. See `core/auth.md`.
 
 ---
 
@@ -391,40 +373,39 @@ whole run. See `core/auth.md` for the pattern.
 
 See `playwright.config.ts`. Key decisions:
 
-- `forbidOnly` — prevents `test.only()` reaching CI
-- `retries: 2` in CI — catches flakiness without hiding failures
-- `trace: 'on-first-retry'` — debug data without storing traces for passing tests
-- Chromium only (Firefox + WebKit dropped by project decision) — re-enable cross-browser projects per project need
+- `forbidOnly` prevents `test.only()` from reaching CI.
+- `retries: 2` in CI, with `failOnFlakyTests`, so a test that passes only on retry fails the
+  build instead of hiding.
+- `trace: 'retain-on-failure'` keeps the evidence for every failure.
+- `workers: 1` in CI for the reference application, because Vikunja on SQLite serialises
+  writes; raise it (`PW_WORKERS`) for an application that allows parallel writers.
+- Chromium only, by project decision. Add Firefox and WebKit projects when a customer needs
+  them.
 
 ---
 
 ## Agent instruction files
 
-Each AI agent reads a different conventions file. All must exist in every project repo.
-See `.github/copilot-instructions.md` for
-the canonical templates. All must enforce the same golden rules in each agent's native format.
+`AGENTS.md` at the repo root is the single instruction file for every agent. Tool-specific
+files add only what is specific to that tool: `.claude/CLAUDE.md` imports `AGENTS.md`, and
+`.github/copilot-instructions.md` points to it.
 
 ---
 
 ## Quick-start checklist — new project
 
-Run through this on day one. Every item must be complete before
-running the Planner agent.
+Run through this on day one.
 
-- [ ] Clone or scaffold the project repo
-- [ ] Set `BASE_URL` in `.env` (defaults to the public TodoMVC demo — no login,
-      no secrets). Add `TEST_USER_*` only if the app under test requires auth.
-- [ ] Run `npm install` and `npx playwright install --with-deps`
-- [ ] Run `npx playwright init-agents` to generate agent definitions
-- [ ] Create an `AGENTS.md` at the repo root (the cross-tool standard) and a thin
-      `.github/copilot-instructions.md` pointing at it
-- [ ] If the app requires auth: write and verify an auth seed spec — must pass cleanly
-- [ ] Run Planner agent against the target environment
-- [ ] Review generated `plans/*.md` with the team
-- [ ] Run Generator agent on approved plans
-- [ ] Run `npx playwright test` — confirm generated tests pass
-- [ ] Connect CI: GitHub Actions is set up; for Azure DevOps or GitLab, `npm run init -- … --ci azure|gitlab` (`ci/azure-devops.md`, `ci/gitlab.md`)
-- [ ] Confirm HTML report publishes correctly in CI
+- [ ] Clone the template and run `npm install` and `npx playwright install --with-deps chromium`
+- [ ] `npm run init -- <url>` against the customer's application (add `--login`, `--totp`,
+      `--sso` or `--api` as needed; `--ci azure|gitlab` for those pipelines). The run should
+      end green
+- [ ] Put a test account in `.env` (never commit it); the signed-in lanes switch on
+- [ ] Write or import the first `requirements/<AREA>.md` (`source-to-requirements`)
+- [ ] Turn it into Gherkin (`requirements-to-bdd`) and review it with the business owner
+- [ ] Generate the steps and Page Objects (`playwright-test-generator`); review the diff
+- [ ] `npm test` green, then `npm run coverage:requirements` shows the requirement covered
+- [ ] Open a pull request: every CI gate must pass, and the quality report downloads
 
 ---
 
@@ -433,6 +414,6 @@ running the Planner agent.
 Semantic versioning. Pin the skill version in each project repo.
 Upgrades are a deliberate activity — not an automatic dependency update.
 
-**Certance Lens** — UI Automation Framework · Framework v1.0.0 · Playwright ^1.62.1 · Last reviewed: July 2026
+**Certance Lens** — UI Automation Framework · Framework v1.0.0 · Playwright ^1.65.0 · Last reviewed: December 2026
 
-<!-- Compatibility floor is ≥1.56: Playwright Agents / `npx playwright init-agents` require it. Pinned in package.json at ^1.62.1. -->
+<!-- Compatibility floor is ≥1.56: Playwright Agents / `npx playwright init-agents` require it. Pinned in package.json at ^1.65.0. -->

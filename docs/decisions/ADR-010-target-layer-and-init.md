@@ -116,7 +116,9 @@ never falls back to CSS, ties every scenario to a requirement, and carries the
   signed-in user sees. The generated comment says to replace it.
 - Sign-in flows that are not a form (SSO redirects, MFA, magic links) are out of `init`'s
   reach. The worked example in `features/auth.feature` and `skills/core/auth.md` covers those
-  by hand.
+  by hand. **Superseded 2026-11-10:** `init` now takes `--totp` for one-time codes, `--sso` for
+  identity-provider redirects and `npm run auth:capture` for sign-ins it cannot automate (PRs
+  #92 to #94; see the extensions below).
 
 **Risks:**
 

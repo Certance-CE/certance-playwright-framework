@@ -49,6 +49,8 @@ export default defineConfig({
     ['list'],
     [reportFormat],
     ['json', { outputFile: 'test-results/results.json' }],
+    // JUnit XML: the format the Azure DevOps and GitLab test tabs read (ci/ templates publish it).
+    ['junit', { outputFile: 'test-results/junit.xml' }],
     [
       'allure-playwright',
       {
