@@ -81,5 +81,5 @@ whose subject is test honesty should keep an honest history.
 - A home-grown credential-encoding scheme, and `validate-env.js`, which exited non-zero
   on a clean clone of the repository's own reference implementation (#3).
 
-[unreleased]: https://github.com/Certance-CE/certance-playwright-framework/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/Certance-CE/certance-playwright-framework/releases/tag/v1.0.0
+[unreleased]: https://github.com/Certance/certance-playwright-framework/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Certance/certance-playwright-framework/releases/tag/v1.0.0
