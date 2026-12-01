@@ -63,7 +63,7 @@ jobs:
         env:
           GOVERNED_SKIP_BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run gate:skips
-      # Provenance (ADR-015): a commit that changes a test, Page Object, feature or requirement
+      # Provenance (ADR-015, D9): a commit that changes what the suite checks, or the code that governs it,
       # says who wrote it; unknown fails closed, and a heal is held to the triage it committed.
       # Pull requests only. An approval from anyone but the author counts as a person's review.
       - name: Provenance
@@ -73,14 +73,10 @@ jobs:
           PROVENANCE_BASE: ${{ github.event.pull_request.base.sha }}
           PR_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           export PROVENANCE_APPROVERS="$(gh api "$PR_URL" --jq "[.[] | select(.state == \"APPROVED\" and .user.login != \"$PR_AUTHOR\") | .user.login] | unique | join(\",\")" || true)"
-          # The code-review agent's review of this head (ADR-017), if it has finished: recorded
-          # beside a person's review, never as one. The Code review workflow records it too.
-          if gh api "$PR_URL" --jq ".[] | select(.user.login == \"github-actions[bot]\" and .commit_id == \"$PR_HEAD\") | .body" | grep -q '<!-- lens-code-reviewer'; then
-            export PROVENANCE_REVIEW_AGENT=lens-code-reviewer
-          fi
+          # The code-review agent's review is recorded by the Code review workflow (ADR-017), which
+          # runs after it; this step does not report a figure it cannot know yet (G27).
           npm run provenance
       - run: npm run test:unit
       - run: npm run test:mutation

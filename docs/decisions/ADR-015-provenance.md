@@ -97,6 +97,40 @@ failure text contains `expect(`, which the heal check read as assertions; fixed,
 
 ---
 
+## Extension: the governance code governs itself (2026-12-01, decision D9)
+
+**Context.** On its second review (PR #111), the code-review agent (ADR-017) found that its own
+brief was outside the governed paths. So was every gate script, CI workflow and lint rule. A pull
+request could weaken the reviewer, and the weakened reviewer would then review its own
+downgrade. Ivan decided (D9): yes, govern it.
+
+**Decision.** The governed paths now also cover the code that decides whether a weaker suite gets
+through:
+
+- `scripts/`, `fixtures/`, `utils/`, `unit/`;
+- `evals/`, except the generated results and scorecard;
+- `ci/`;
+- `.claude/agents/`, `.claude/skills/`, `.claude/CLAUDE.md`;
+- `.github/agents/`, `.github/workflows/`, `.github/copilot-instructions.md`;
+- `AGENTS.md`;
+- the Playwright, ESLint and Stryker configs.
+
+Still not asked: dependencies (`package*.json`), docs, the `skills/` guides, the target layer
+(`app.config.ts`) and the requirements README.
+
+**Dependabot** cannot write a trailer, and its action bumps change `.github/workflows/`. Its
+commit is accepted, as agent-written (`agent=dependabot`), only when:
+
+- its author is Dependabot's GitHub identity; and
+- in governed files, every changed line is a `uses: owner/action@version` line.
+
+Anything else fails closed. Like every trailer, the identity is a declaration, not a signature.
+The narrow line rule is what limits what a forged one could pass.
+
+**And G27.** The main CI's provenance step runs before the agent's review is posted, so it no
+longer reports a reviewed-by-agent figure ("recorded by the Code review workflow"). The Code
+review workflow records it.
+
 ## Review date
 
 Revisit when a customer needs signed provenance, or when the evals (the loop's last part) report
