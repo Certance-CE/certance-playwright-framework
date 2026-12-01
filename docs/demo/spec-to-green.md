@@ -13,7 +13,7 @@ about what it proves. This page walks the loop with a real worked example
 ## Once, per machine
 
 ```bash
-git clone https://github.com/Certance-CE/certance-playwright-framework.git
+git clone https://github.com/Certance/certance-playwright-framework.git
 cd certance-playwright-framework
 npm install
 npm run setup      # fetches a browser and a small real app

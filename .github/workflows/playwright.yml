@@ -35,6 +35,8 @@ jobs:
       # Regenerate the native Playwright agents and fail if the committed copies
       # have drifted from upstream — the fork can never silently lose the grounding loop.
       - run: npm run agents:sync
+      # A quarantined test has an owner and an end date; an expired one fails here (ADR-018).
+      - run: npm run quarantine:check
 
   # Unit tests + mutation testing over the framework's own logic (no browser, no secrets),
   # plus the SonarQube scan, which reuses the coverage this job already produces.
@@ -125,6 +127,45 @@ jobs:
         run: npm run setup:app
       - name: Run the suite in a shuffled order
         run: npm run test:shuffled -- ${{ matrix.seed }}
+
+  # The quarantine lane (D7, ADR-018): known intermittent product defects, tagged @quarantine,
+  # run here on every pull request and are reported, but do not block a merge. The gating jobs
+  # skip them. `quarantine:check` (lint job) makes sure each has an owner and an end date.
+  quarantine:
+    name: Quarantine (known defects, non-gating)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Prepare the application under test
+        run: npm run setup:app
+      - name: Run the quarantined tests
+        run: npm run test:quarantine
+        env:
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+          TEST_USER_TOTP_SECRET: ${{ secrets.TEST_USER_TOTP_SECRET }}
+          STORAGE_STATE_BASE64: ${{ secrets.STORAGE_STATE_BASE64 }}
+      - name: Quarantine summary
+        if: always()
+        run: npm run ctrf:summary
+      - name: Quarantine triage
+        if: always()
+        run: npm run triage
+      - name: Upload quarantine report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quarantine-report
+          path: playwright-report/
+          retention-days: 30
 
   bdd:
     name: BDD (self-hosted app + TodoMVC)

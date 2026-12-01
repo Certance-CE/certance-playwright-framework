@@ -6,7 +6,7 @@ A passing suite is not the same as a tested product. A test can drive a whole sc
 
 Certance Lens is a UI and API framework built on one commitment: every claim it makes about your coverage is something you can run and check. Conventions are enforced by the linter, not a style guide. Requirements are traced to the tests that exercise them. The framework's own logic is held to a mutation-testing bar. And the whole suite runs against a real application on a fresh clone, so none of this is theory.
 
-[![CI](https://github.com/Certance-CE/certance-playwright-framework/actions/workflows/playwright.yml/badge.svg)](https://github.com/Certance-CE/certance-playwright-framework/actions/workflows/playwright.yml)
+[![CI](https://github.com/Certance/certance-playwright-framework/actions/workflows/playwright.yml/badge.svg)](https://github.com/Certance/certance-playwright-framework/actions/workflows/playwright.yml)
 [![Playwright](https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](./LICENSE)
@@ -50,7 +50,7 @@ The contract lane found a real inconsistency in the application under test on it
 ## Quick start
 
 ```bash
-git clone https://github.com/Certance-CE/certance-playwright-framework.git
+git clone https://github.com/Certance/certance-playwright-framework.git
 cd certance-playwright-framework
 npm install
 npm run setup     # fetches a browser and a small open-source app

@@ -46,6 +46,8 @@ stages:
             displayName: Docs resolve
           - script: npm run agents:sync
             displayName: Native agents in sync with Playwright
+          - script: npm run quarantine:check
+            displayName: Every quarantined test has an owner and an end date (ADR-018)
 
       - job: unit
         displayName: Integrity gate, unit, mutation
@@ -100,6 +102,29 @@ stages:
             displayName: Prepare the application under test
           - script: npm run test:shuffled -- $(SEED)
             displayName: Run the suite in a shuffled order
+
+      - job: quarantine
+        displayName: Quarantine (known defects, non-gating, ADR-018)
+        continueOnError: true
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '24.x'
+          - script: npm ci
+            displayName: Install dependencies
+          - script: npx playwright install --with-deps chromium
+            displayName: Install the browser
+          - script: npm run setup:app
+            displayName: Prepare the application under test
+          - script: npm run test:quarantine
+            displayName: Run the quarantined tests
+            env:
+              TEST_USER_EMAIL: $(TEST_USER_EMAIL)
+              TEST_USER_PASSWORD: $(TEST_USER_PASSWORD)
+              TEST_USER_TOTP_SECRET: $(TEST_USER_TOTP_SECRET)
+              STORAGE_STATE_BASE64: $(STORAGE_STATE_BASE64)
 
       - job: suite
         displayName: The suite, and the quality report
