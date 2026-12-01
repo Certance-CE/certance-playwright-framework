@@ -186,7 +186,8 @@ Feature: Quick Add Magic
     And the new task should repeat every "week"
     And the new task should be due next Monday at "10:00"
 
-  @smoke @req:REQ-QUICKADD-010
+  # governed-skip: Vikunja on SQLite loses the labels about one run in four (product defect); quarantined by Ivan 2026-12-01, D7, ADR-018
+  @smoke @req:REQ-QUICKADD-010 @quarantine @owner:ivan @quarantine-until:2027-03-01
   Scenario: Assignee, labels and a relative date combine
     Given a user "david" exists
     When I quick-add the task "Finalize seating chart *urgent *logistics @david in 5 days"

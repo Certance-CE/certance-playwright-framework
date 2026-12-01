@@ -60,6 +60,8 @@
     "agents:sync": "node scripts/agents-sync.js",
     "gate:skips": "node scripts/governed-skip-check.js",
     "test:shuffled": "npm run bdd:gen && playwright test --shuffle",
+    "test:quarantine": "npm run bdd:gen && playwright test --pass-with-no-tests",
+    "quarantine:check": "node scripts/quarantine-check.js",
     "test:perf": "npm run bdd:gen && playwright test --grep @perf",
     "perf:summary": "node scripts/perf-summary.js",
     "triage": "node scripts/triage.js",
