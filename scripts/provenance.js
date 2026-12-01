@@ -21,7 +21,9 @@
  * Commits that touch nothing governed (dependencies, docs, config) are not asked. It reports,
  * for the governed commits, the share an agent wrote and the share a person reviewed: a commit
  * is reviewed when it carries a `Reviewed-By:` trailer or the pull request has an approval from
- * someone other than its author (PROVENANCE_APPROVERS, set by CI).
+ * someone other than its author (PROVENANCE_APPROVERS, set by CI). The code-review agent's review
+ * (ADR-017) is reported beside it, never counted as a person's (PROVENANCE_REVIEW_AGENT, set by
+ * CI when that agent has reviewed the pull request's head).
  *
  * `npm run provenance -- record` is the healer's step: it copies the run's triage into
  * `provenance/heal-<time>.json` and prints the trailer to commit it with.
@@ -67,7 +69,7 @@ const reviewedBy = (message) => /^Reviewed-By:\s*\S/im.test(String(message));
  * commit: { sha, subject, message, files: string[], diff: string, records: { [path]: string } }
  * Returns { problems: [{ sha, subject, rule, detail }], rows, summary }.
  */
-function assess(commits, { approvers = [] } = {}) {
+function assess(commits, { approvers = [], reviewAgent = '' } = {}) {
   const problems = [];
   const rows = [];
   for (const c of commits) {
@@ -107,6 +109,9 @@ function assess(commits, { approvers = [] } = {}) {
       author: p ? (p.kind === 'human' ? 'human' : p.agent || 'agent (unnamed)') : 'unknown',
       byAgent,
       reviewed,
+      // The code-review agent's review of this pull request's head (ADR-017). Kept apart from a
+      // person's: an agent reviewing an agent is evidence, not a person's decision.
+      agentReview: reviewAgent || null,
       files: governed.length,
     });
   }
@@ -119,21 +124,27 @@ function assess(commits, { approvers = [] } = {}) {
     agentReviewed: agentRows.length
       ? Math.round((100 * agentRows.filter((r) => r.reviewed).length) / agentRows.length)
       : 0,
+    reviewedByAgent: pct(rows.filter((r) => r.agentReview).length),
   };
   return { problems, rows, summary };
 }
 
 const cell = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
+const reviewCell = (r) =>
+  [r.reviewed && 'a person', r.agentReview && `an agent (${cell(r.agentReview)})`].filter(Boolean).join(' and ') ||
+  'no';
+
 function render({ problems, rows, summary }) {
   let md = '# Provenance\n\n';
   if (!rows.length) return md + 'No commit in this change touches a test, Page Object, feature or requirement.\n';
   md += `**${summary.governed} commit(s) change what the suite checks.** `;
   md += `Agent-authored: **${summary.agentAuthored}%** (unknown counts as agent). `;
-  md += `Reviewed by a person: **${summary.reviewed}%** (of the agent-authored: ${summary.agentReviewed}%).\n\n`;
+  md += `Reviewed by a person: **${summary.reviewed}%** (of the agent-authored: ${summary.agentReviewed}%). `;
+  md += `Reviewed by the code-review agent: **${summary.reviewedByAgent}%**.\n\n`;
   md += '| Commit | Written by | Reviewed | Governed files |\n|---|---|---|---|\n';
   for (const r of rows) {
-    md += `| \`${r.sha.slice(0, 7)}\` ${cell(r.subject)} | ${cell(r.author)} | ${r.reviewed ? 'yes' : 'no'} | ${r.files} |\n`;
+    md += `| \`${r.sha.slice(0, 7)}\` ${cell(r.subject)} | ${cell(r.author)} | ${reviewCell(r)} | ${r.files} |\n`;
   }
   if (problems.length) {
     md += `\n## ✗ ${problems.length} problem(s)\n\n`;
@@ -186,7 +197,8 @@ function main() {
   if (process.argv[2] === 'record') return record();
   const base = process.env.PROVENANCE_BASE || 'origin/main';
   const approvers = (process.env.PROVENANCE_APPROVERS || '').split(',').filter(Boolean);
-  const result = assess(commitsInRange(base), { approvers });
+  const reviewAgent = process.env.PROVENANCE_REVIEW_AGENT || '';
+  const result = assess(commitsInRange(base), { approvers, reviewAgent });
   const md = render(result);
   fs.writeFileSync(path.join(ROOT, 'provenance.md'), md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
