@@ -110,7 +110,8 @@ through:
 - `scripts/`, `fixtures/`, `utils/`, `unit/`;
 - `evals/`, except the generated results and scorecard;
 - `ci/`;
-- `.claude/agents/`, `.claude/skills/`, `.claude/CLAUDE.md`;
+- `.claude/agents/`, `.claude/skills/`, `.claude/CLAUDE.md`, `.claude/settings.json` (its hooks enforce
+  the healer's authority, ADR-014);
 - `.github/agents/`, `.github/workflows/`, `.github/copilot-instructions.md`;
 - `AGENTS.md`;
 - the Playwright, ESLint and Stryker configs.

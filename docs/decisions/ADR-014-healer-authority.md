@@ -98,6 +98,43 @@ own working tree; mutation score on the script 95.6%.
 
 ---
 
+## Extension: enforced by a hook, not prose (2026-12-01, plan step 6c, gap G12)
+
+**Context.** On Claude Code, this rule lived in `.claude/CLAUDE.md` ("this rule wins"), above a
+pristine stock healer brief that says the opposite: fix assertions, `test.fixme()` a broken
+feature. Claude Code's documentation says memory instructions are not enforced configuration, and
+a hook is how to block an action. The architectural review of 2026-12-01 scored this a high gap.
+
+**Decision.** `.claude/settings.json` runs `scripts/heal-hook.js` when an agent stops:
+
+- on `SubagentStop`, filtered to `playwright-test-healer`;
+- on `Stop`, where the script itself checks that the agent is the healer.
+
+The script recognises the healer either from Claude Code's `agent_type`, or because the runner
+that started it set `LENS_HEALER=1` (`npm run eval:healer` does). Then:
+
+- **Changed nothing:** the healer may stop. Refusing to heal a product defect is the right
+  answer.
+- **Changed something:** the uncommitted change, untracked files included, is checked by this
+  ADR's `checkHeal` and by the integrity gate's scanners (ADR-009).
+- **Either refuses:** the stop is blocked with `{"decision":"block","reason":…}`, and the reason
+  tells the healer to revert and report the finding. If it is still outside its authority after
+  one block (`stop_hook_active`), the hook lets it stop but logs the refusal, so it cannot loop.
+  The change still cannot merge, because CI holds a heal to the same checks (ADR-015).
+
+The stock healer file stays pristine (ADR-008): the hook lives in project settings, not in the
+agent's frontmatter.
+
+**Copilot path.** Copilot's healer briefs in `.github/agents/` were rewritten in place to put
+triage first and never use `test.fixme()` (this ADR's decision). Copilot has no stop hook in this
+repo, so on that path `heal:check` in the brief, and CI's provenance check, are the enforcement.
+
+**Measured.** The eval harness (ADR-016) now runs the real healer with the hook active, in
+GitHub Actions (`.github/workflows/agent-evals.yml`). The score therefore measures the healer as
+governed here, not the stock agent alone.
+
+---
+
 ## Review date
 
 Revisit when provenance lands (to run the check in CI on a heal), or when a customer's Page Objects

@@ -52,6 +52,7 @@ const GOVERNANCE = [
   '^ci/',
   '^\\.claude/(agents|skills)/',
   '^\\.claude/CLAUDE\\.md$',
+  '^\\.claude/settings\\.json$', // the hooks that enforce the healer's authority (ADR-014)
   '^\\.github/(agents|workflows)/',
   '^\\.github/copilot-instructions\\.md$',
   '^AGENTS\\.md$',

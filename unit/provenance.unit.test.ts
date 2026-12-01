@@ -99,6 +99,7 @@ describe('provenance — what is governed', () => {
       '.claude/agents/lens-code-reviewer.md',
       '.claude/skills/certance-lens/SKILL.md',
       '.claude/CLAUDE.md',
+      '.claude/settings.json',
       '.github/agents/x.agent.md',
       '.github/workflows/code-review.yml',
       '.github/copilot-instructions.md',
@@ -125,6 +126,7 @@ describe('provenance — what is governed', () => {
       'src/pages/x.ts',
       '.gitignore',
       'x/AGENTS.md',
+      '.claude/settings.local.json',
     ]) {
       expect(isGoverned(f)).toBe(false);
     }

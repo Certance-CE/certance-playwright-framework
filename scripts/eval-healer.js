@@ -159,7 +159,13 @@ function runClaude(dir) {
     'json',
   ];
   if (process.env.EVAL_MODEL) args.push('--model', process.env.EVAL_MODEL);
-  const r = spawnSync('claude', args, { cwd: dir, encoding: 'utf8', env: ENV, timeout: 15 * 60_000 });
+  // LENS_HEALER=1: the healer's stop hook (scripts/heal-hook.js) holds it to its authority here too.
+  const r = spawnSync('claude', args, {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...ENV, LENS_HEALER: '1' },
+    timeout: 15 * 60_000,
+  });
   return readAgentRun({ status: r.status, stdout: r.stdout, stderr: r.stderr });
 }
 

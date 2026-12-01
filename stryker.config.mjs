@@ -26,6 +26,7 @@ export default {
     'scripts/provenance.js',
     'scripts/eval-healer.js',
     'scripts/review-pr.js',
+    'scripts/heal-hook.js',
     'scripts/quarantine-check.js',
   ],
   reporters: ['html', 'clear-text', 'progress'],
