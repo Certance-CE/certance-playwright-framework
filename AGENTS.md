@@ -76,8 +76,11 @@ against them produces flake that looks like a broken locator.
   itself runs with one database connection (`VIKUNJA_DATABASE_MAXOPENCONNECTIONS`), because its
   frontend sends some writes in parallel. That makes collisions rarer, not impossible: the
   Quick Add scenario that assigns a user and adds labels fails about one run in four, because
-  Vikunja on SQLite loses the labels. It is a known product defect and stays running. Do not
-  mute, retry or weaken it.
+  Vikunja on SQLite loses the labels. It is a known product defect, so it is quarantined
+  (`@quarantine`, ADR-018): it runs on every pull request in the non-gating quarantine lane
+  (`npm run test:quarantine`), and the gating run skips it. Its owner and end date are in its
+  tags. Do not mute, retry or weaken it, and never add, extend or remove a quarantine: that is a
+  person's decision, recorded with a `governed-skip:` reason.
 - **Sign-in is rate limited** — roughly 8 per IP per minute, keyed by IP, counting
   failures, and shared with `/user/token/refresh`, which a single-page application
   spends freely. Do not add logins casually, and do not hunt flake with

@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
 import { config } from 'dotenv';
 import { target } from './app.config';
+import { quarantineProjects } from './utils/quarantine';
 
 config();
 
@@ -35,6 +36,9 @@ export default defineConfig({
   // — a genuinely transient network fault should not fail a build — but a flake is
   // now a failure you have to look at rather than a line you scroll past.
   failOnFlakyTests: !!process.env.CI,
+  // Retries run at the end, one at a time, so a retry never shares the application with the
+  // rest of the run: a pass on retry then says more about the test than about the load.
+  retryStrategy: 'isolated',
   workers: process.env.CI ? Number(process.env.PW_WORKERS) || 1 : undefined,
   timeout: 90_000,
   // Visual-regression defaults (see utils/visual.ts + skills/core/visual.md).
@@ -95,16 +99,23 @@ export default defineConfig({
   },
   ...(app.webServer ? { webServer: app.webServer } : {}),
 
-  projects: [
-    ...app.projects,
-    // Framework self-tests: hermetic, no application involved. They live in
-    // framework-tests/ rather than tests/ so the split is visible in the file tree:
-    // tests/ holds tests OF THE APPLICATION, framework-tests/ holds tests of this
-    // framework's own helpers. No testIgnore needed — the directory says it.
-    {
-      name: 'chromium',
-      testDir: './framework-tests',
-      use: { ...devices['Desktop Chrome'] },
-    },
-  ],
+  // A known intermittent product defect, tagged @quarantine, runs in its own non-gating lane
+  // (QUARANTINE=only, `npm run test:quarantine`) and is skipped everywhere else (D7, ADR-018).
+  projects: quarantineProjects(
+    [
+      ...app.projects,
+      // Framework self-tests: hermetic, no application involved. They live in
+      // framework-tests/ rather than tests/ so the split is visible in the file tree:
+      // tests/ holds tests OF THE APPLICATION, framework-tests/ holds tests of this
+      // framework's own helpers. No testIgnore needed — the directory says it.
+      {
+        name: 'chromium',
+        testDir: './framework-tests',
+        use: { ...devices['Desktop Chrome'] },
+      },
+    ],
+    // `npm run test:quarantine` (npm names the script in npm_lifecycle_event; works on Windows
+    // too) or QUARANTINE=only.
+    process.env.QUARANTINE === 'only' || process.env.npm_lifecycle_event === 'test:quarantine' ? 'only' : 'exclude',
+  ),
 });
