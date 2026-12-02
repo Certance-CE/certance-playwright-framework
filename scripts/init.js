@@ -203,8 +203,8 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
       const handle = await entry.elementHandle();
       await record('sso', handle);
       login.ssoEntry = entry;
-      // The provider opens either in this page (a redirect) or in a popup window (EspoCRM,
-      // and many apps that keep their own page alive). Whichever comes first.
+      // The provider opens either in this page (a redirect) or in a popup window (apps that
+      // keep their own page alive while the provider signs the user in). Whichever comes first.
       const popup = page.waitForEvent('popup', { timeout: 15_000 }).catch(() => null);
       const left = page
         .waitForURL((u) => u.origin !== appOrigin, { timeout: 15_000 })
