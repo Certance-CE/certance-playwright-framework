@@ -241,7 +241,7 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
       ])
         await record(key, handle);
     } else {
-      // Username first (the shape Okta and Entra ID use): a username or email field and a
+      // Username first (the shape several identity providers use): a username or email field and a
       // button; the password field only exists on the next page, so it can only be read by
       // continuing with the customer's test account.
       // Visible only: an app may keep a hidden password form (an admin fallback) beside its
@@ -250,8 +250,9 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
         'input[autocomplete="username"]:visible, input[autocomplete="email"]:visible, input[type="email"]:visible, input[type="text"]:visible',
       );
       if (!user) throw new Error(`no sign-in form on ${form.url()}: no visible password field, and no username field`);
-      const form = await user.evaluateHandle((el) => el.form || el.closest('form') || el.ownerDocument.body);
-      const next = await submitButton(form.asElement());
+      // `container` is the HTML form around the field; `form` stays the page or popup it is on.
+      const container = await user.evaluateHandle((el) => el.form || el.closest('form') || el.ownerDocument.body);
+      const next = await submitButton(container.asElement());
       if (!next) throw new Error('found a username field, but no button to continue with');
       await record('username', user);
       await record('next', next);

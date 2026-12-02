@@ -54,7 +54,7 @@ git clone https://github.com/Certance/certance-playwright-framework.git
 cd certance-playwright-framework
 npm install
 npm run setup     # fetches a browser and a small open-source app
-npm test          # 76 tests, under a minute, no credentials
+npm test          # 77 tests, under a minute, no credentials
 ```
 
 Node 22 or newer (`.nvmrc` pins what `nvm` picks). No accounts, no API keys, nothing to sign up for. Skip the setup step and the suite tells you what to run rather than failing a dozen scenarios.

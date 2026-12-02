@@ -13,7 +13,8 @@ import init from '../scripts/init.js';
  *   - the application keeps a HIDDEN username and password form beside its sign-in button (an
  *     admin fallback), which the probe must not take for the sign-in a visitor sees;
  *   - the button opens the provider in a POPUP window (or, on /r, redirects the page);
- *   - sign-in starts at "/", so "off the sign-in path" cannot be how "signed in" is judged.
+ *   - sign-in starts at "/", so "off the sign-in path" cannot be how "signed in" is judged;
+ *   - on /u, the provider asks for the username first and the password on a second page.
  */
 type Probe = (url: string, loginPath: string, opts: { sso: string }) => Promise<{ login: Record<string, unknown> }>;
 const probe: Probe = init.probe;
@@ -27,6 +28,10 @@ async function listen(handler: http.RequestListener, host: string) {
   await new Promise<void>((resolve) => server.listen(0, host, resolve));
   return { server, origin: `http://${host}:${(server.address() as AddressInfo).port}` };
 }
+
+/** The stand-ins echo query parameters into their pages, so they escape them, like a real server. */
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
 const html = (body: string) => `<!doctype html><html><head><title>Stand-in</title></head><body>${body}</body></html>`;
 
@@ -46,7 +51,8 @@ async function standIn(): Promise<Stand> {
       return;
     }
     const popup = url.pathname !== '/r';
-    const to = `${origins.idp}/auth?${popup ? '' : `back=${encodeURIComponent(url.pathname)}&`}app=${encodeURIComponent(origins.app)}`;
+    const first = url.pathname === '/u' ? 'uf=1&' : '';
+    const to = `${origins.idp}/auth?${first}${popup ? '' : `back=${encodeURIComponent(url.pathname)}&`}app=${encodeURIComponent(origins.app)}`;
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(
       html(
@@ -61,11 +67,29 @@ async function standIn(): Promise<Stand> {
   }, '127.0.0.1');
   const idp = await listen((req, res) => {
     const url = new URL(req.url ?? '/', origins.idp);
+    const query = esc(url.searchParams.toString());
     const form = (error = '') =>
-      html(`<h1>Test IdP</h1>${error}<form method="post" action="/login?${url.searchParams}">
+      html(`<h1>Test IdP</h1>${error}<form method="post" action="/login?${query}">
         <label for="user">Username or email</label><input id="user" name="user" autocomplete="username">
         <label for="pass">Password</label><input id="pass" name="pass" type="password">
         <button type="submit">Sign In</button></form>`);
+    // Username first: a page with the username and Next, then a page with the password.
+    const usernamePage = () =>
+      html(`<h1>Test IdP</h1><form method="post" action="/next?${query}">
+        <label for="user">Username or email</label><input id="user" name="user" autocomplete="username">
+        <button type="submit">Next</button></form>`);
+    const passwordPage = () =>
+      html(`<h1>Test IdP</h1><form method="post" action="/login?${query}">
+        <label for="pass">Password</label><input id="pass" name="pass" type="password">
+        <button type="submit">Sign In</button></form>`);
+    if (url.pathname === '/next') {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(passwordPage());
+      });
+      return;
+    }
     if (url.pathname === '/login') {
       let body = '';
       req.on('data', (c) => (body += c));
@@ -79,7 +103,7 @@ async function standIn(): Promise<Stand> {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end(form());
+    res.end(url.searchParams.has('uf') ? usernamePage() : form());
   }, 'localhost');
   origins.app = app.origin;
   origins.idp = idp.origin;
@@ -142,6 +166,25 @@ test.describe('init --sso — the browser probe', () => {
       const right = await withAccount(RIGHT, () => probe(stand.app, '/r', { sso: BUTTON }));
       expect(right.login).toMatchObject({ idpOrigin: stand.idp, signedIn: true });
       expect(right.login.popup).toBeUndefined();
+    });
+  });
+
+  test('a username-first provider: the password page is read with the account, and marked unseen without it', async () => {
+    await withStandIn(async (stand) => {
+      const seen = await withAccount(RIGHT, () => probe(stand.app, '/u', { sso: BUTTON }));
+      expect(seen.login).toMatchObject({
+        popup: true,
+        username: "getByRole('textbox', { name: 'Username or email', exact: true })",
+        next: "getByRole('button', { name: 'Next', exact: true })",
+        password: "getByLabel('Password', { exact: true })",
+        submit: "getByRole('button', { name: 'Sign In', exact: true })",
+        signedIn: true,
+      });
+      const unseen = await withAccount(undefined, () => probe(stand.app, '/u', { sso: BUTTON }));
+      expect(unseen.login).toMatchObject({
+        next: "getByRole('button', { name: 'Next', exact: true })",
+        passwordStep: { discovered: false },
+      });
     });
   });
 });
