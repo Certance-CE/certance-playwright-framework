@@ -176,9 +176,11 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
     const env = process.env;
     const haveAccount = Boolean(env.TEST_USER_EMAIL && env.TEST_USER_PASSWORD);
     const appOrigin = new URL(url).origin;
+    // Where the sign-in form is: the application's page, or the provider's popup window.
+    let form = page;
     const record = async (key, handle) => {
       const info = await describe(handle);
-      login[key] = await verified(page, handle, info);
+      login[key] = await verified(form, handle, info);
       if (!login[key]) login.unresolved.push({ key, info });
     };
 
@@ -200,13 +202,28 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
       }
       const handle = await entry.elementHandle();
       await record('sso', handle);
+      login.ssoEntry = entry;
+      // The provider opens either in this page (a redirect) or in a popup window (apps that
+      // keep their own page alive while the provider signs the user in). Whichever comes first.
+      const popup = page.waitForEvent('popup', { timeout: 15_000 }).catch(() => null);
+      const left = page
+        .waitForURL((u) => u.origin !== appOrigin, { timeout: 15_000 })
+        .then(() => null)
+        .catch(() => null);
       await handle.click();
-      await page.waitForURL((u) => u.origin !== appOrigin, { timeout: 15_000 }).catch(() => {});
-      await page.waitForLoadState('domcontentloaded');
-      if (new URL(page.url()).origin !== appOrigin) login.idpOrigin = new URL(page.url()).origin;
+      const opened = await Promise.race([popup, left]);
+      if (opened) {
+        form = opened;
+        login.popup = true;
+        // A popup starts at about:blank before it navigates to the provider.
+        await form.waitForURL((u) => u.protocol.startsWith('http'), { timeout: 15_000 }).catch(() => {});
+      }
+      await form.waitForLoadState('domcontentloaded');
+      await form.waitForLoadState('networkidle').catch(() => {});
+      if (new URL(form.url()).origin !== appOrigin) login.idpOrigin = new URL(form.url()).origin;
     }
 
-    const visiblePassword = () => page.$('input[type="password"]:visible');
+    const visiblePassword = () => form.$('input[type="password"]:visible');
     let password = await visiblePassword();
     let user;
     let submit;
@@ -224,22 +241,25 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
       ])
         await record(key, handle);
     } else {
-      // Username first (the shape Okta and Entra ID use): a username or email field and a
+      // Username first (the shape several identity providers use): a username or email field and a
       // button; the password field only exists on the next page, so it can only be read by
       // continuing with the customer's test account.
-      user = await page.$(
-        'input[autocomplete="username"], input[autocomplete="email"], input[type="email"], input[type="text"]:visible',
+      // Visible only: an app may keep a hidden password form (an admin fallback) beside its
+      // single sign-on button, and a check on a field no visitor sees can never pass.
+      user = await form.$(
+        'input[autocomplete="username"]:visible, input[autocomplete="email"]:visible, input[type="email"]:visible, input[type="text"]:visible',
       );
-      if (!user) throw new Error(`no sign-in form on ${page.url()}: no password field, and no username field`);
-      const form = await user.evaluateHandle((el) => el.form || el.closest('form') || el.ownerDocument.body);
-      const next = await submitButton(form.asElement());
+      if (!user) throw new Error(`no sign-in form on ${form.url()}: no visible password field, and no username field`);
+      // `container` is the HTML form around the field; `form` stays the page or popup it is on.
+      const container = await user.evaluateHandle((el) => el.form || el.closest('form') || el.ownerDocument.body);
+      const next = await submitButton(container.asElement());
       if (!next) throw new Error('found a username field, but no button to continue with');
       await record('username', user);
       await record('next', next);
       if (haveAccount) {
         await user.fill(env.TEST_USER_EMAIL);
         await next.click();
-        password = await page
+        password = await form
           .waitForSelector('input[type="password"]', { state: 'visible', timeout: 15_000 })
           .catch(() => null);
         if (!password) throw new Error('continued with the test account, but no password field followed');
@@ -258,10 +278,11 @@ async function probe(url, loginPath, { totp: wantsTotp = false, sso } = {}) {
       if (user && !login.next) await user.fill(env.TEST_USER_EMAIL);
       await password.fill(env.TEST_USER_PASSWORD);
       await submit.click();
-      if (env.TEST_USER_TOTP_SECRET) login.code = await discoverCodeStep(page, env);
-      login.signedIn = await signedInAfter(page, { appOrigin, loginPath, sso: Boolean(sso) });
+      if (env.TEST_USER_TOTP_SECRET) login.code = await discoverCodeStep(form, env);
+      login.signedIn = await signedInAfter(page, { appOrigin, entry: login.ssoEntry });
     }
     if (!login.code && wantsTotp) login.code = { discovered: false };
+    delete login.ssoEntry;
     result.login = login;
     return result;
   } finally {
@@ -353,14 +374,17 @@ async function discoverCodeStep(page, env) {
 }
 
 /**
- * Whether the sign-in just submitted worked. Through an identity provider: back on the
- * application, off its sign-in page. A form on the application itself: its password field
- * has gone. (An identity provider's error page has no password field either, which is why
- * SSO is judged by where the browser ends up.)
+ * Whether the sign-in just submitted worked. Through an identity provider: the application's
+ * page is back on the application and its button to the provider has gone (a path test cannot
+ * tell when sign-in starts at "/", and with a popup the page never left). A form on the
+ * application itself: its password field has gone. (An identity provider's error page has no
+ * password field either, which is why SSO is judged on the application's page.)
  */
-async function signedInAfter(page, { appOrigin, loginPath, sso }) {
-  const check = sso
-    ? page.waitForURL((u) => u.origin === appOrigin && !u.pathname.startsWith(loginPath), { timeout: 20_000 })
+async function signedInAfter(page, { appOrigin, entry }) {
+  const check = entry
+    ? page
+        .waitForURL((u) => u.origin === appOrigin, { timeout: 20_000 })
+        .then(() => entry.waitFor({ state: 'hidden', timeout: 20_000 }))
     : page.waitForFunction(() => !globalThis.document.querySelector('input[type="password"]'), null, {
         timeout: 15_000,
       });
@@ -577,24 +601,28 @@ ${pages.map(([c, f]) => `  ${f}: async ({ page }, use) => {\n    await use(new $
 
   if (hasLogin) {
     const unresolved = (key) => `this.page.getByTestId(${lit(`TODO-${key}`)})`;
-    const loc = (key) => (login[key] ? `this.page.${login[key]}` : unresolved(key));
+    // With a popup, the provider's form is in another window: the form locators read it there.
+    const onForm = (key) => (login.popup && key !== 'sso' ? 'this.form()' : 'this.page');
+    const loc = (key) => (login[key] ? `${onForm(key)}.${login[key]}` : unresolved(key));
     const code = login.code;
     // A code field seen on the live page gets its verified locator; one not seen yet gets a
     // label match that says so, because a guessed locator presented as verified is the
     // overclaim this framework exists to prevent.
+    const codePage = login.popup ? 'this.form()' : 'this.page';
     const codeField = code?.field
-      ? `this.page.${code.field}`
-      : `this.page.getByLabel(/one-time|two.?factor|verification code|authentication code|security code/i)`;
-    const codeSubmit = code?.submit ? `this.page.${code.submit}` : 'this.submit()';
+      ? `${codePage}.${code.field}`
+      : `${codePage}.getByLabel(/one-time|two.?factor|verification code|authentication code|security code/i)`;
+    const codeSubmit = code?.submit ? `${codePage}.${code.submit}` : 'this.submit()';
     // A username-first sign-in whose password page init could not reach (no test account in
     // .env): marked fallbacks, never presented as verified.
     const unseenPassword = Boolean(login.passwordStep && !login.passwordStep.discovered);
-    const passwordLoc = unseenPassword ? 'this.page.getByLabel(/password/i)' : loc('password');
+    const formPage = login.popup ? 'this.form()' : 'this.page';
+    const passwordLoc = unseenPassword ? `${formPage}.getByLabel(/password/i)` : loc('password');
     const submitLoc = unseenPassword
-      ? "this.page.getByRole('button', { name: /sign in|log ?in|continue|submit/i })"
+      ? `${formPage}.getByRole('button', { name: /sign in|log ?in|continue|submit/i })`
       : loc('submit');
     const viaSso = Boolean(login.sso);
-    files['pages/LoginPage.ts'] = `import { expect } from '@playwright/test';
+    files['pages/LoginPage.ts'] = `import { expect${login.popup ? ', type Page' : ''} } from '@playwright/test';
 import { BasePage } from './BasePage';${code ? "\nimport { unusedTotp } from '../utils/totp';" : ''}
 
 /**
@@ -605,7 +633,7 @@ import { BasePage } from './BasePage';${code ? "\nimport { unusedTotp } from '..
    viaSso
      ? `\n *\n * Sign-in is single sign-on: the application hands over to an identity provider${
          login.idpOrigin ? ` (${login.idpOrigin})` : ''
-       }, and the\n * form below is the provider's.`
+       }, and the\n * form below is the provider's${login.popup ? ', in the popup window the button opens' : ''}.`
      : ''
  }${
    unseenPassword
@@ -623,6 +651,18 @@ export class LoginPage extends BasePage {${
   /** The application's button that hands over to the identity provider. */
   private signInWithProvider() {
     return ${loc('sso')};
+  }
+`
+        : ''
+    }${
+      login.popup
+        ? `
+  /** The provider's popup window, opened by open(). */
+  private popup?: Page;
+
+  private form() {
+    if (!this.popup) throw new Error('open() first: the sign-in form is in the popup it opens');
+    return this.popup;
   }
 `
         : ''
@@ -668,7 +708,13 @@ ${
     : ''
 }
   async open() {
-    await this.goto(${lit(login.path)});${viaSso ? '\n    await this.signInWithProvider().click();' : ''}
+    await this.goto(${lit(login.path)});${
+      login.popup
+        ? "\n    const popup = this.page.waitForEvent('popup');\n    await this.signInWithProvider().click();\n    this.popup = await popup;"
+        : viaSso
+          ? '\n    await this.signInWithProvider().click();'
+          : ''
+    }
   }
 
   async login(username: string, password: string${code ? ', totpSecret?: string' : ''}) {
@@ -706,16 +752,18 @@ ${
 ${
   viaSso
     ? `  /**
-   * Signed in means back on the application, off its sign-in page. Through an identity
-   * provider, "the password field has gone" is not enough: the provider's own error page has
-   * no password field either. Replace this with something only a signed-in user sees as soon
-   * as you know what that is.
+   * Signed in means the application's page is back on the application, and its button to the
+   * identity provider has gone. Through a provider, "the password field has gone" is not
+   * enough: the provider's own error page has no password field either. Replace this with
+   * something only a signed-in user sees as soon as you know what that is.
    */
-  async expectSignedIn() {
-    await expect(this.page).toHaveURL(
-      (url) => ${login.idpOrigin ? `url.origin !== ${lit(login.idpOrigin)} && ` : ''}!url.pathname.startsWith(${lit(login.path)}),
-      { timeout: 30_000 },
-    );
+  async expectSignedIn() {${
+    login.idpOrigin
+      ? `
+    await expect(this.page).toHaveURL((url) => url.origin !== ${lit(login.idpOrigin)}, { timeout: 30_000 });`
+      : ''
+  }
+    await expect(this.signInWithProvider()).toBeHidden({ timeout: 30_000 });
   }`
     : `  /**
    * Signed in means the sign-in form has gone. That is true of every application, which
@@ -1184,7 +1232,7 @@ function redact(message) {
   return out;
 }
 
-module.exports = { parseArgs, candidates, scaffold, schemaFor, slug, redact };
+module.exports = { parseArgs, candidates, scaffold, schemaFor, slug, redact, probe };
 
 if (require.main === module) {
   main().catch((e) => {
