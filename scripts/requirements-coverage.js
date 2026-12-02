@@ -291,6 +291,11 @@ function loadFeatureRefs() {
 function loadResultStatus() {
   const byReq = {}; // req id -> {passed, failed, names:Set}
   if (!fs.existsSync(RESULTS_DIR)) return byReq;
+  // allure-results keeps every run's results until something clears it (locally, nothing
+  // does), and a retry writes a result per attempt. Each test counts once, by its latest
+  // result, as Allure's own report does: a test that passed yesterday and failed just now is
+  // failing, not covered (found on the step 7a trial, 2026-12-02).
+  const latest = new Map();
   for (const f of fs.readdirSync(RESULTS_DIR).filter((f) => f.endsWith('-result.json'))) {
     let r;
     try {
@@ -298,6 +303,12 @@ function loadResultStatus() {
     } catch {
       continue;
     }
+    const key = r.historyId || r.testCaseId || r.fullName || r.uuid || f;
+    const at = (x) => x.stop ?? x.start ?? 0;
+    const seen = latest.get(key);
+    if (!seen || at(r) >= at(seen)) latest.set(key, r);
+  }
+  for (const r of latest.values()) {
     const reqTags = (r.labels || [])
       .filter((l) => l.name === 'tag' && l.value.startsWith('req:'))
       .map((l) => l.value.slice(4));

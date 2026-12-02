@@ -310,3 +310,44 @@ describe('requirements-coverage — report-only mode warns (2026-11-10)', () => 
     expect(stderr).not.toContain('requirement warning');
   });
 });
+
+describe('requirements-coverage — each test counts once, by its latest result', () => {
+  const at = (status: string, start: number, uuid: string) =>
+    passed({ uuid, status, start, stop: start + 1, historyId: 'fee-test' });
+
+  it('a test that passed in an earlier run and failed in the latest is failing, not covered', () => {
+    // Step 7a: allure-results is never cleared locally, so yesterday's pass sat beside today's failure.
+    const { matrix } = run({
+      requirements: req,
+      features: { 'pay.feature': FEATURE() },
+      results: [at('passed', 1, 'old'), at('failed', 10, 'new')],
+    });
+    expect(row(matrix, 'REQ-PAY-001')).toMatch(/failing/i);
+    expect(row(matrix, 'REQ-PAY-001')).not.toMatch(/covered/i);
+  });
+
+  it('a failure fixed in the latest run is covered again', () => {
+    const { matrix } = run({
+      requirements: req,
+      features: { 'pay.feature': FEATURE() },
+      steps: { 'pay.steps.ts': STEPS_ASSERTING },
+      pages: { 'PayPage.ts': PAGE_ASSERTING },
+      results: [at('failed', 1, 'old'), at('passed', 10, 'new')],
+    });
+    expect(row(matrix, 'REQ-PAY-001')).toMatch(/covered/i);
+  });
+
+  it('two different tests for one requirement each count', () => {
+    const { matrix } = run({
+      requirements: req,
+      features: { 'pay.feature': FEATURE() },
+      results: [
+        passed({ uuid: 'a', historyId: 'one', start: 10 }),
+        passed({ uuid: 'b', historyId: 'two', status: 'failed', start: 1 }),
+      ],
+    });
+    // One test of the requirement passed and the other failed: not covered by the old rule's
+    // accident, but by a pass of a distinct test. The latest-result rule must not merge them.
+    expect(row(matrix, 'REQ-PAY-001')).not.toMatch(/failing/i);
+  });
+});
