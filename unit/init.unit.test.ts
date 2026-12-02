@@ -203,10 +203,32 @@ describe('npm run init --sso — sign-in through an identity provider', () => {
     );
   });
 
-  it('judges "signed in" by where the browser ends up, not by a missing password field', () => {
+  it('judges "signed in" on the application page: off the provider, and its button to the provider gone', () => {
     const page = seen['pages/LoginPage.ts'];
-    expect(page).toContain("url.origin !== 'http://127.0.0.1:4568' && !url.pathname.startsWith('/login')");
+    expect(page).toContain("toHaveURL((url) => url.origin !== 'http://127.0.0.1:4568', { timeout: 30_000 })");
+    expect(page).toMatch(/expectSignedIn\(\) \{[\s\S]*?await expect\(this\.signInWithProvider\(\)\)\.toBeHidden\(/);
+    // A path test cannot tell when sign-in starts at "/": every path starts with "/" (step 7a).
+    expect(page).not.toContain('url.pathname.startsWith');
     expect(page).not.toMatch(/expectSignedIn\(\) \{\s+await expect\(this\.password\(\)\)\.toHaveCount\(0/);
+  });
+
+  it('reads the provider form in the popup the button opens, when the provider opens in one', async () => {
+    const popup = init.scaffold({
+      url: 'http://127.0.0.1:4569',
+      name: 'SSO app',
+      login: { ...SSO_LOGIN, path: '/', next: undefined, popup: true },
+    });
+    const page = popup['pages/LoginPage.ts'];
+    expect(await lintErrors(popup)).toEqual([]);
+    expect(page).toContain("import { expect, type Page } from '@playwright/test';");
+    expect(page).toMatch(
+      /const popup = this\.page\.waitForEvent\('popup'\);\s+await this\.signInWithProvider\(\)\.click\(\);\s+this\.popup = await popup;/,
+    );
+    expect(page).toContain("return this.page.getByRole('button', { name: 'Test IdP', exact: true });");
+    expect(page).toContain("return this.form().getByRole('textbox', { name: 'Email or username', exact: true });");
+    expect(page).toContain("return this.form().getByLabel('Password', { exact: true });");
+    expect(page).toContain('in the popup window the button opens');
+    expect(seen['pages/LoginPage.ts']).not.toContain('this.form()');
   });
 
   it('shows the first page as username plus the button that continues', () => {
